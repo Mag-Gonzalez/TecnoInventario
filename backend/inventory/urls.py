@@ -1,3 +1,4 @@
+from .jornadas import JornadasView
 from django.urls import path
 
 from .archivos import ImportarView, ExportarView
@@ -12,6 +13,8 @@ from .views import (
 )
 
 urlpatterns = [
+    path("jornadas/", JornadasView.as_view()),
+    path("jornadas/<int:pk>/", JornadasView.as_view()),
     path("eventos/", EventosView.as_view()),
     path("equipos/<int:pk>/historial/", HistorialView.as_view()),
     path("equipos/importar/", ImportarView.as_view()),

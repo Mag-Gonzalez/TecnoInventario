@@ -118,3 +118,35 @@ class Evento(models.Model):
 
     class Meta:
         ordering = ["-fecha","-pk"]
+
+
+class Jornada(models.Model):
+    piso = models.IntegerField(choices=Equipo.Piso.choices)
+    dependencia = models.ForeignKey(Dependencia,on_delete=models.PROTECT)
+    inicio = models.DateTimeField(auto_now_add=True)
+    fin = models.DateTimeField(null=True)
+    pausada = models.BooleanField(default=False)
+    esperados = models.JSONField(default=list)
+
+    class Meta:
+        ordering = ["-inicio"]
+        constraints = [models.UniqueConstraint(fields=["piso"],condition=models.Q(fin=None),name="una_abierta_por_piso")]
+
+
+class Lectura(models.Model):
+    jornada = models.ForeignKey(Jornada,related_name="lecturas",on_delete=models.PROTECT)
+    equipo = models.ForeignKey(Equipo,null=True,on_delete=models.PROTECT)
+    codigo = models.CharField(max_length=100)
+    fecha = models.DateTimeField(auto_now_add=True)
+    registrado = models.JSONField(default=dict)
+    observado = models.JSONField()
+    novedad = models.CharField(max_length=60,blank=True)
+    confirmada = models.BooleanField(default=False)
+    corregida = models.BooleanField(default=False)
+
+    class Meta:
+        ordering = ["-fecha"]
+        constraints = [
+            models.UniqueConstraint(fields=["jornada","equipo"],name="lectura_por_activo"),
+            models.UniqueConstraint(fields=["jornada","codigo"],condition=models.Q(equipo=None),name="novedad_desconocida"),
+        ]

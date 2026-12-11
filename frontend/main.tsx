@@ -1,3 +1,5 @@
+import {Fisico,type Jornada} from './Fisico'
+import {ClipboardCheck} from 'lucide-react'
 import {Ingreso,Labels} from './Ingreso'
 import {PlusCircle,Barcode} from 'lucide-react'
 import { Archivos, Historial } from "./extras";
@@ -105,6 +107,7 @@ function Home({ items, scan }: { items: Equipo[]; scan: () => void }) {
 }
 function App() {
   const [edit,setEdit]=useState(false),[status,setStatus]=useState('activos'),[dp,setDp]=useState('')
+  const [jornadas,setJornadas]=useState<Jornada[]>([])
   const [start,setStart]=useState("")
   const [page, setPage] = useState(0),
     [items, setItems] = useState<Equipo[]>([]),
@@ -174,12 +177,12 @@ function App() {
   }
   function load() {
     return run(async () => {
-      const [list, areas] = await Promise.all([
+      const [list, areas,sessions] = await Promise.all([
         api<Equipo[]>("/api/equipos/"),
-        api<Dep[]>("/api/dependencias/"),
+        api<Dep[]>("/api/dependencias/"),api<Jornada[]>("/api/jornadas/"),
       ]);
       setItems(list);
-      setDeps(areas);
+      setDeps(areas);setJornadas(sessions);
       setReady(true);
     });
   }
@@ -347,8 +350,8 @@ function App() {
           </div>
         </div>
         <nav className="grid grid-cols-2 md:grid-cols-1 gap-2">
-          {[0,4,2,1,3,5].map(i => { const title=pages[i];
-            const Icon = [LayoutDashboard, ScanBarcode, Boxes, Building2,PlusCircle,Barcode][i];
+          {[0,4,2,1,6,3,5].map(i => { const title=pages[i];
+            const Icon = [LayoutDashboard, ScanBarcode, Boxes, Building2,PlusCircle,Barcode,ClipboardCheck][i];
             return (
               <button
                 key={title}
@@ -377,6 +380,7 @@ function App() {
             }
           </p>
         </header>
+        {ready&&page===6&&<Fisico list={jornadas} update={j=>setJornadas([j,...jornadas.filter(x=>x.id!==j.id)])} refresh={async()=>setItems(await api<Equipo[]>("/api/equipos/"))} create={code=>{navigate(4);setStart(code)}} items={items} deps={deps} busy={busy} run={run}/>}
         {page===4&&<Ingreso deps={deps} busy={busy} run={run} start={start} created={e=>setItems([e,...items])} open={e=>{navigate(2);choose(e)}}/>}
         {page===5&&<Labels items={items}/>}
         {page === 1 && (

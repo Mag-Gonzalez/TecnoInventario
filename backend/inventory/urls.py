@@ -3,7 +3,8 @@ from django.urls import path
 
 from .archivos import ImportarView, ExportarView, ResultadosView
 from .views import (
-    EventosView, HistorialView,
+    EventosView,
+    HistorialView,
     DependenciaDetailView,
     DependenciaListCreateView,
     EquipoBuscarPorPlacaView,
@@ -17,11 +18,11 @@ from django.http import JsonResponse
 
 
 def entorno(request):
-    return JsonResponse({"demo":getattr(settings,"DEMO",False)})
+    return JsonResponse({"demo": getattr(settings, "DEMO", False)})
 
 
 urlpatterns = [
-    path("entorno/",entorno),
+    path("entorno/", entorno),
     path("jornadas/<int:pk>/exportar/", ResultadosView.as_view()),
     path("jornadas/", JornadasView.as_view()),
     path("jornadas/<int:pk>/", JornadasView.as_view()),
@@ -52,4 +53,3 @@ urlpatterns = [
         name="dependencia-detail",
     ),
 ]
-

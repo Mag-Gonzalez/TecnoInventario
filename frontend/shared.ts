@@ -13,13 +13,26 @@ export const fields = {
   valor_ingreso: "Valor de ingreso",
 };
 export type Equipo = Record<keyof typeof fields, string> & {
-  id:number; interno:string; activo:boolean; ingreso:string|null;
+  id: number;
+  interno: string;
+  activo: boolean;
+  ingreso: string | null;
   piso: number | null;
   dependencia: number | null;
-  dependencia_nombre:string | null;
+  dependencia_nombre: string | null;
 };
-export type Dep = { id: number; nombre:string; piso:number; activa:boolean };
-export const pages = ["Inicio", "Escáner", "Gestión de equipos", "Dependencias","Ingreso de equipos","Etiquetas","Inventario físico","Historial","Reportes"];
+export type Dep = { id: number; nombre: string; piso: number; activa: boolean };
+export const pages = [
+  "Inicio",
+  "Escáner",
+  "Gestión de equipos",
+  "Dependencias",
+  "Ingreso de equipos",
+  "Etiquetas",
+  "Inventario físico",
+  "Historial",
+  "Reportes",
+];
 export const money = (n: number) =>
   n.toLocaleString("es-CO", {
     style: "currency",
@@ -33,7 +46,11 @@ export const locationText = (e: Equipo) =>
     .join(" · ") || "Pendiente";
 export const url = (code: string) =>
   "/api/equipos/placa/" + encodeURIComponent(code) + "/";
-export async function api<T>(path: string, method = "GET", data?: object): Promise<T> {
+export async function api<T>(
+  path: string,
+  method = "GET",
+  data?: object,
+): Promise<T> {
   const res = await fetch(path, {
     method,
     headers: { "Content-Type": "application/json" },
@@ -48,26 +65,36 @@ export async function api<T>(path: string, method = "GET", data?: object): Promi
   if (!res.ok) {
     const detail = await res.json().catch(() => null);
     throw Error(
-      (Array.isArray(detail)&&detail[0]) || detail?.non_field_errors?.[0] ||
-        detail?.nombre?.[0] || (detail && Object.values(detail).flat().join(" ")) ||
+      (Array.isArray(detail) && detail[0]) ||
+        detail?.non_field_errors?.[0] ||
+        detail?.nombre?.[0] ||
+        (detail && Object.values(detail).flat().join(" ")) ||
         "No se pudo completar la operación. Revisa los datos y la conexión.",
     );
   }
   return res.json();
 }
 
-let audio:AudioContext|undefined
-let enabled=true
-export function sonido(on:boolean){enabled=on;if(on)beep('ok')}
-export function beep(kind:'ok'|'warn'|'error'){
- if(!enabled||!window.AudioContext)return
- try{
- audio??=new AudioContext()
- void audio.resume()
- const wave=audio.createOscillator(),gain=audio.createGain()
- wave.frequency.value={ok:880,warn:440,error:175}[kind]
- gain.gain.value=0.08
- gain.gain.exponentialRampToValueAtTime(0.001,audio.currentTime+0.19)
- wave.connect(gain).connect(audio.destination);wave.start();wave.stop(audio.currentTime+0.2)
- }catch{/* El estado visual permanece disponible sin audio. */}
+let audio: AudioContext | undefined;
+let enabled = true;
+export function sonido(on: boolean) {
+  enabled = on;
+  if (on) beep("ok");
+}
+export function beep(kind: "ok" | "warn" | "error") {
+  if (!enabled || !window.AudioContext) return;
+  try {
+    audio ??= new AudioContext();
+    void audio.resume();
+    const wave = audio.createOscillator(),
+      gain = audio.createGain();
+    wave.frequency.value = { ok: 880, warn: 440, error: 175 }[kind];
+    gain.gain.value = 0.08;
+    gain.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + 0.19);
+    wave.connect(gain).connect(audio.destination);
+    wave.start();
+    wave.stop(audio.currentTime + 0.2);
+  } catch {
+    /* El estado visual permanece disponible sin audio. */
+  }
 }

@@ -2,7 +2,7 @@ from django.db import models, transaction
 
 
 class Dependencia(models.Model):
-    piso = models.IntegerField(choices=[(6,"6"),(7,"7")], null=True)
+    piso = models.IntegerField(choices=[(6, "6"), (7, "7")], null=True)
     activa = models.BooleanField(default=True)
     nombre = models.CharField(max_length=255, unique=True)
 
@@ -48,8 +48,14 @@ class Equipo(models.Model):
 
     class Meta:
         constraints = [
-            models.CheckConstraint(condition=~models.Q(placa__istartswith="TEC-"), name="prefijo_interno_reservado"),
-            models.CheckConstraint(condition=models.Q(piso__in=[6,7]) | models.Q(piso=None), name="pisos_validos"),
+            models.CheckConstraint(
+                condition=~models.Q(placa__istartswith="TEC-"),
+                name="prefijo_interno_reservado",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(piso__in=[6, 7]) | models.Q(piso=None),
+                name="pisos_validos",
+            ),
         ]
         ordering = ["placa"]
         verbose_name = "Equipo"
@@ -60,10 +66,17 @@ class Equipo(models.Model):
 
     @transaction.atomic
     def save(self, *args, **kwargs):
-        anterior = (Equipo.objects.select_for_update().select_related("dependencia")
-                    .filter(pk=self.pk).first() if self.pk else None)
+        anterior = (
+            Equipo.objects.select_for_update()
+            .select_related("dependencia")
+            .filter(pk=self.pk)
+            .first()
+            if self.pk
+            else None
+        )
         if not anterior:
             from django.utils import timezone
+
             self.ingreso = timezone.now()
         self.placa = self.placa or None
         super().save(*args, **kwargs)
@@ -71,33 +84,72 @@ class Equipo(models.Model):
             self.interno = f"TEC-{self.pk:06d}"
             Equipo.objects.filter(pk=self.pk).update(interno=self.interno)
         if not anterior:
-            Evento.objects.create(equipo=self, tipo="Ingreso", nuevo={"identificador": self.placa or self.interno})
+            Evento.objects.create(
+                equipo=self,
+                tipo="Ingreso",
+                nuevo={"identificador": self.placa or self.interno},
+            )
         else:
-            cambios = [f.name for f in self._meta.fields
-                       if f.name not in ("activo","piso","dependencia") and getattr(anterior,f.name)!=getattr(self,f.name)]
+            cambios = [
+                f.name
+                for f in self._meta.fields
+                if f.name not in ("activo", "piso", "dependencia")
+                and getattr(anterior, f.name) != getattr(self, f.name)
+            ]
+
             def datos(obj):
-                return {k: str(getattr(obj,k)) if getattr(obj,k)!=None else "" for k in cambios}
+                return {
+                    k: str(getattr(obj, k)) if getattr(obj, k) is not None else ""
+                    for k in cambios
+                }
+
             if cambios:
-                Evento.objects.create(equipo=self, tipo="Edición", anterior=datos(anterior), nuevo=datos(self))
+                Evento.objects.create(
+                    equipo=self,
+                    tipo="Edición",
+                    anterior=datos(anterior),
+                    nuevo=datos(self),
+                )
             if self.activo != anterior.activo:
-                Evento.objects.create(equipo=self, tipo="Restauración" if self.activo else "Baja",
-                    anterior={"activo":anterior.activo}, nuevo={"activo":self.activo})
+                Evento.objects.create(
+                    equipo=self,
+                    tipo="Restauración" if self.activo else "Baja",
+                    anterior={"activo": anterior.activo},
+                    nuevo={"activo": self.activo},
+                )
         if kwargs.get("update_fields") is not None:
             self.refresh_from_db(fields=["piso", "dependencia"])
         origen = (anterior.piso, anterior.dependencia_id) if anterior else (None, None)
         if origen != (self.piso, self.dependencia_id):
-            Evento.objects.create(equipo=self,tipo="Traslado" if origen[1] else "Asignación",
-                anterior={"piso":origen[0],"dependencia":anterior.dependencia.nombre if origen[1] else None},
-                nuevo={"piso":self.piso,"dependencia":self.dependencia.nombre if self.dependencia_id else None})
+            Evento.objects.create(
+                equipo=self,
+                tipo="Traslado" if origen[1] else "Asignación",
+                anterior={
+                    "piso": origen[0],
+                    "dependencia": anterior.dependencia.nombre if origen[1] else None,
+                },
+                nuevo={
+                    "piso": self.piso,
+                    "dependencia": (
+                        self.dependencia.nombre if self.dependencia_id else None
+                    ),
+                },
+            )
             Movimiento.objects.create(
-                equipo=self, piso_anterior=origen[0], piso_nuevo=self.piso,
+                equipo=self,
+                piso_anterior=origen[0],
+                piso_nuevo=self.piso,
                 dependencia_anterior=anterior.dependencia.nombre if origen[1] else "",
-                dependencia_nueva=self.dependencia.nombre if self.dependencia_id else "",
+                dependencia_nueva=(
+                    self.dependencia.nombre if self.dependencia_id else ""
+                ),
             )
 
 
 class Movimiento(models.Model):
-    equipo = models.ForeignKey(Equipo, related_name="movimientos", on_delete=models.PROTECT)
+    equipo = models.ForeignKey(
+        Equipo, related_name="movimientos", on_delete=models.PROTECT
+    )
     fecha = models.DateTimeField(auto_now_add=True)
     piso_anterior = models.IntegerField(null=True)
     piso_nuevo = models.IntegerField(null=True)
@@ -117,12 +169,12 @@ class Evento(models.Model):
     nuevo = models.JSONField(default=dict)
 
     class Meta:
-        ordering = ["-fecha","-pk"]
+        ordering = ["-fecha", "-pk"]
 
 
 class Jornada(models.Model):
     piso = models.IntegerField(choices=Equipo.Piso.choices)
-    dependencia = models.ForeignKey(Dependencia,on_delete=models.PROTECT)
+    dependencia = models.ForeignKey(Dependencia, on_delete=models.PROTECT)
     inicio = models.DateTimeField(auto_now_add=True)
     fin = models.DateTimeField(null=True)
     pausada = models.BooleanField(default=False)
@@ -130,23 +182,37 @@ class Jornada(models.Model):
 
     class Meta:
         ordering = ["-inicio"]
-        constraints = [models.UniqueConstraint(fields=["piso"],condition=models.Q(fin=None),name="una_abierta_por_piso")]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["piso"],
+                condition=models.Q(fin=None),
+                name="una_abierta_por_piso",
+            )
+        ]
 
 
 class Lectura(models.Model):
-    jornada = models.ForeignKey(Jornada,related_name="lecturas",on_delete=models.PROTECT)
-    equipo = models.ForeignKey(Equipo,null=True,on_delete=models.PROTECT)
+    jornada = models.ForeignKey(
+        Jornada, related_name="lecturas", on_delete=models.PROTECT
+    )
+    equipo = models.ForeignKey(Equipo, null=True, on_delete=models.PROTECT)
     codigo = models.CharField(max_length=100)
     fecha = models.DateTimeField(auto_now_add=True)
     registrado = models.JSONField(default=dict)
     observado = models.JSONField()
-    novedad = models.CharField(max_length=60,blank=True)
+    novedad = models.CharField(max_length=60, blank=True)
     confirmada = models.BooleanField(default=False)
     corregida = models.BooleanField(default=False)
 
     class Meta:
         ordering = ["-fecha"]
         constraints = [
-            models.UniqueConstraint(fields=["jornada","equipo"],name="lectura_por_activo"),
-            models.UniqueConstraint(fields=["jornada","codigo"],condition=models.Q(equipo=None),name="novedad_desconocida"),
+            models.UniqueConstraint(
+                fields=["jornada", "equipo"], name="lectura_por_activo"
+            ),
+            models.UniqueConstraint(
+                fields=["jornada", "codigo"],
+                condition=models.Q(equipo=None),
+                name="novedad_desconocida",
+            ),
         ]

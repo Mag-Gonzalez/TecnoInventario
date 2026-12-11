@@ -9,6 +9,7 @@ from zipfile import ZipFile
 from django.core import signing
 from django.db import IntegrityError, transaction
 from django.http import HttpResponse
+from django.shortcuts import get_object_or_404
 from openpyxl import Workbook, load_workbook
 from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
@@ -22,7 +23,9 @@ CAMPOS = list(EquipoSerializer.Meta.fields[1:15])
 
 def clave(valor):
     texto = unicodedata.normalize("NFD", str(valor).strip().lower())
-    return re.sub(r"\s+", "_", "".join(c for c in texto if not unicodedata.combining(c)))
+    return re.sub(
+        r"\s+", "_", "".join(c for c in texto if not unicodedata.combining(c))
+    )
 
 
 def filas(archivo):
@@ -57,7 +60,9 @@ def normalizar(datos, areas):
     if fecha:
         for formato in ("%Y-%m-%d", "%d/%m/%Y"):
             try:
-                datos["fecha_adquisicion"] = datetime.strptime(fecha, formato).date().isoformat()
+                datos["fecha_adquisicion"] = (
+                    datetime.strptime(fecha, formato).date().isoformat()
+                )
                 break
             except ValueError:
                 continue
@@ -66,7 +71,9 @@ def normalizar(datos, areas):
     valor = datos.get("valor_ingreso")
     if valor:
         if not re.fullmatch(r"\d{1,12}([.,]\d{1,2})?", valor):
-            raise ValueError("Valor de ingreso inválido. Usa hasta dos decimales sin separador de miles.")
+            raise ValueError(
+                "Valor de ingreso inválido. Usa hasta dos decimales sin separador de miles."
+            )
         datos["valor_ingreso"] = valor.replace(",", ".")
     if "dependencia" in datos:
         if datos["dependencia"] not in areas:
@@ -77,8 +84,14 @@ def normalizar(datos, areas):
 def vista_previa(archivo):
     lector = filas(archivo)
     columnas = [clave(c) for c in next(lector)]
-    if "placa" not in columnas or len(set(columnas)) != len(columnas) or set(columnas)-set(CAMPOS+["interno","activo","ingreso"]):
-        raise ValidationError("Revisa los encabezados. Incluye placa y evita columnas desconocidas o repetidas.")
+    if (
+        "placa" not in columnas
+        or len(set(columnas)) != len(columnas)
+        or set(columnas) - set(CAMPOS + ["interno", "activo", "ingreso"])
+    ):
+        raise ValidationError(
+            "Revisa los encabezados. Incluye placa y evita columnas desconocidas o repetidas."
+        )
     areas = dict(Dependencia.objects.values_list("nombre", "id"))
     placas = set()
     resultado, validos = [], []
@@ -87,8 +100,11 @@ def vista_previa(archivo):
             raise ValidationError("Máximo 5000 filas por archivo.")
         if not any(v is not None and str(v).strip() for v in fila):
             continue
-        datos = {k: v.strftime("%Y-%m-%d") if isinstance(v, date) else str(v).strip()
-                 for k,v in zip(columnas, fila) if v is not None and str(v).strip()}
+        datos = {
+            k: v.strftime("%Y-%m-%d") if isinstance(v, date) else str(v).strip()
+            for k, v in zip(columnas, fila)
+            if v is not None and str(v).strip()
+        }
         registro = {"fila": n, "datos": datos.copy(), "error": ""}
         resultado.append(registro)
         try:
@@ -97,13 +113,19 @@ def vista_previa(archivo):
             if datos.get("interno"):
                 if Equipo.objects.filter(interno=datos["interno"]).exists():
                     raise ValueError("Identificador interno existente.")
-                raise ValueError("El identificador interno lo asigna el sistema. Deja esa columna vacía.")
+                raise ValueError(
+                    "El identificador interno lo asigna el sistema. Deja esa columna vacía."
+                )
             if "activo" in datos or "ingreso" in datos:
-                raise ValueError("El estado y la fecha de ingreso se asignan al registrar.")
+                raise ValueError(
+                    "El estado y la fecha de ingreso se asignan al registrar."
+                )
             original = fila[columnas.index("placa")]
             if original is not None and not isinstance(original, str):
                 if type(original) is not int or original < 0 or original >= 10**15:
-                    raise ValueError("Usa una placa de texto para evitar pérdida de precisión.")
+                    raise ValueError(
+                        "Usa una placa de texto para evitar pérdida de precisión."
+                    )
             placa = datos.get("placa")
             if placa and placa in placas:
                 raise ValueError("Placa duplicada en el archivo.")
@@ -113,7 +135,9 @@ def vista_previa(archivo):
             normalizar(datos, areas)
             serializer = EquipoSerializer(data=datos)
             if not serializer.is_valid():
-                raise ValueError(" · ".join(f"{k}: {v[0]}" for k,v in serializer.errors.items()))
+                raise ValueError(
+                    " · ".join(f"{k}: {v[0]}" for k, v in serializer.errors.items())
+                )
             validos.append(serializer)
         except ValueError as exc:
             registro["error"] = str(exc)
@@ -127,25 +151,39 @@ class ImportarView(APIView):
         archivo = request.FILES.get("archivo")
         if not archivo or archivo.size > 5000000:
             raise ValidationError("Selecciona un archivo de hasta 5 MB.")
-        huella = hashlib.sha256(archivo.name.lower().split(".")[-1].encode() + archivo.read()).hexdigest()
+        huella = hashlib.sha256(
+            archivo.name.lower().split(".")[-1].encode() + archivo.read()
+        ).hexdigest()
         archivo.seek(0)
         try:
             registros, validos = vista_previa(archivo)
         except ValidationError:
             raise
         except Exception as exc:
-            raise ValidationError("Archivo ilegible. Usa XLSX o CSV UTF-8 con encabezados.") from exc
+            raise ValidationError(
+                "Archivo ilegible. Usa XLSX o CSV UTF-8 con encabezados."
+            ) from exc
         completo = len(registros) == len(validos)
         if "confirmar" not in request.data:
-            return Response({"filas": registros, "token": signing.dumps(huella) if completo else None})
+            return Response(
+                {
+                    "filas": registros,
+                    "token": signing.dumps(huella) if completo else None,
+                }
+            )
         try:
-            if not completo or signing.loads(request.data["confirmar"], max_age=1800) != huella:
+            if (
+                not completo
+                or signing.loads(request.data["confirmar"], max_age=1800) != huella
+            ):
                 raise ValidationError("Los datos cambiaron. Repite la vista previa.")
             with transaction.atomic():
                 for equipo in validos:
                     equipo.save()
         except (signing.BadSignature, IntegrityError) as exc:
-            raise ValidationError("No se importó el archivo. Repite la vista previa.") from exc
+            raise ValidationError(
+                "No se importó el archivo. Repite la vista previa."
+            ) from exc
         return Response({"creados": len(validos)}, status=201)
 
 
@@ -160,12 +198,16 @@ def excel(nombre, campos, filas):
             celda = hoja.cell(fila, columna, valor)
             if isinstance(valor, str):
                 celda.data_type = "s"
-            if campos[columna-1] == "valor_ingreso":
+            if campos[columna - 1] == "valor_ingreso":
                 celda.number_format = "0.00"
     for col in hoja.columns:
-        hoja.column_dimensions[col[0].column_letter].width = min(55, max(15, max(len(str(c.value)) for c in col)+3))
+        hoja.column_dimensions[col[0].column_letter].width = min(
+            55, max(15, max(len(str(c.value)) for c in col) + 3)
+        )
     hoja.auto_filter.ref = hoja.dimensions
-    respuesta = HttpResponse(content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    respuesta = HttpResponse(
+        content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    )
     respuesta["Content-Disposition"] = f'attachment; filename="{nombre}.xlsx"'
     libro.save(respuesta)
     return respuesta
@@ -174,48 +216,110 @@ def excel(nombre, campos, filas):
 class ExportarView(APIView):
     def get(self, request):
         equipos = Equipo.objects.select_related("dependencia")
-        for filtro in ("piso","dependencia"):
-            valor=request.GET.get(filtro)
+        for filtro in ("piso", "dependencia"):
+            valor = request.GET.get(filtro)
             if valor:
                 if not valor.isdigit():
                     raise ValidationError("Filtro inválido.")
-                equipos=equipos.filter(**{filtro:valor})
-        campos = CAMPOS[:-2]+["interno","activo","ingreso"]+CAMPOS[-2:]
+                equipos = equipos.filter(**{filtro: valor})
+        campos = CAMPOS[:-2] + ["interno", "activo", "ingreso"] + CAMPOS[-2:]
 
         def valores(e):
-            fila=[getattr(e,c) for c in CAMPOS[:-2]]
-            return fila+[e.interno,e.activo,e.ingreso.isoformat() if e.ingreso else None,
-                         e.piso,e.dependencia.nombre if e.dependencia else None]
-        return excel("Inventario",campos,(valores(e) for e in equipos))
+            fila = [getattr(e, c) for c in CAMPOS[:-2]]
+            return fila + [
+                e.interno,
+                e.activo,
+                e.ingreso.isoformat() if e.ingreso else None,
+                e.piso,
+                e.dependencia.nombre if e.dependencia else None,
+            ]
+
+        return excel("Inventario", campos, (valores(e) for e in equipos))
 
 
 class ResultadosView(APIView):
     def get(self, request, pk):
-        from .jornadas import resumen, Jornada, get_object_or_404
-        j = get_object_or_404(Jornada,pk=pk)
+        from .jornadas import resumen
+        from .models import Jornada
+
+        j = get_object_or_404(Jornada, pk=pk)
         datos = resumen(j)
-        tipo = request.GET.get("tipo","resultados")
-        campos = ["jornada","piso","inicio","fin","estado","placa","interno","descripcion","piso esperado",
-                  "dependencia esperada","codigo leido","fecha lectura","piso observado","dependencia observada",
-                  "novedad","corregida"]
-        filas=[]
-        base=[j.pk,j.piso,j.inicio.isoformat(),j.fin.isoformat() if j.fin else None]
-        lecturas = {l["equipo_id"]:l for l in datos["lecturas"] if l["equipo_id"]}
-        def agregar(estado,e,l):
-            obs=l.get("observado",{})
-            filas.append(base+[estado,e.get("placa"),e.get("interno"),e.get("descripcion"),e.get("piso"),
-                         e.get("nombre"),l.get("codigo"),l["fecha"].isoformat() if l else None,obs.get("piso"),
-                         obs.get("nombre"),l.get("novedad"),l.get("corregida")])
-        if tipo!="inconsistencias":
+        tipo = request.GET.get("tipo", "resultados")
+        campos = [
+            "jornada",
+            "piso",
+            "inicio",
+            "fin",
+            "estado",
+            "placa",
+            "interno",
+            "descripcion",
+            "piso esperado",
+            "dependencia esperada",
+            "codigo leido",
+            "fecha lectura",
+            "piso observado",
+            "dependencia observada",
+            "novedad",
+            "corregida",
+        ]
+        filas = []
+        base = [
+            j.pk,
+            j.piso,
+            j.inicio.isoformat(),
+            j.fin.isoformat() if j.fin else None,
+        ]
+        lecturas = {l["equipo_id"]: l for l in datos["lecturas"] if l["equipo_id"]}
+
+        def agregar(estado, e, l):
+            obs = l.get("observado", {})
+            filas.append(
+                base
+                + [
+                    estado,
+                    e.get("placa"),
+                    e.get("interno"),
+                    e.get("descripcion"),
+                    e.get("piso"),
+                    e.get("nombre"),
+                    l.get("codigo"),
+                    l["fecha"].isoformat() if l else None,
+                    obs.get("piso"),
+                    obs.get("nombre"),
+                    l.get("novedad"),
+                    l.get("corregida"),
+                ]
+            )
+
+        if tipo != "inconsistencias":
             for e in j.esperados:
-                l=lecturas.get(e["id"],{})
-                if not l.get("confirmada") or tipo=="resultados":
-                    agregar("Verificado" if l.get("confirmada") else "Pendiente",e,l)
-        if tipo!="pendientes":
+                l = lecturas.get(e["id"], {})
+                if not l.get("confirmada") or tipo == "resultados":
+                    agregar("Verificado" if l.get("confirmada") else "Pendiente", e, l)
+        if tipo != "pendientes":
             for l in datos["lecturas"]:
-                if tipo=="inconsistencias" and not l["novedad"]:
+                if tipo == "inconsistencias" and not l["novedad"]:
                     continue
-                if tipo=="resultados" and any(e["id"]==l["equipo_id"] for e in j.esperados):
+                if tipo == "resultados" and any(
+                    e["id"] == l["equipo_id"] for e in j.esperados
+                ):
                     continue
-                agregar("Adicional" if l["adicional"] else "Verificado" if l["confirmada"] else "Novedad",l["registrado"],l)
-        return excel(f"Jornada-{pk}-{tipo}" if tipo in ("resultados","pendientes","inconsistencias") else "Jornada",campos,filas)
+                agregar(
+                    (
+                        "Adicional"
+                        if l["adicional"]
+                        else "Verificado" if l["confirmada"] else "Novedad"
+                    ),
+                    l["registrado"],
+                    l,
+                )
+        return excel(
+            (
+                f"Jornada-{pk}-{tipo}"
+                if tipo in ("resultados", "pendientes", "inconsistencias")
+                else "Jornada"
+            ),
+            campos,
+            filas,
+        )

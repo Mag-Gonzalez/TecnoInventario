@@ -36,7 +36,7 @@ class EquipoBuscarPorPlacaView(generics.RetrieveAPIView):
     def get_object(self):
         queryset = self.filter_queryset(self.get_queryset())
         placa = self.kwargs[self.lookup_url_kwarg]
-        return get_object_or_404(queryset, Q(placa=placa)|Q(interno=placa))
+        return get_object_or_404(queryset, Q(placa=placa) | Q(interno=placa))
 
 
 class EquipoUbicacionUpdateView(generics.UpdateAPIView):
@@ -49,7 +49,7 @@ class EquipoUbicacionUpdateView(generics.UpdateAPIView):
     def get_object(self):
         queryset = self.filter_queryset(self.get_queryset())
         placa = self.kwargs[self.lookup_url_kwarg]
-        return get_object_or_404(queryset, Q(placa=placa)|Q(interno=placa))
+        return get_object_or_404(queryset, Q(placa=placa) | Q(interno=placa))
 
     @transaction.atomic
     def patch(self, request, *args, **kwargs):
@@ -59,6 +59,7 @@ class EquipoUbicacionUpdateView(generics.UpdateAPIView):
         serializer.save()
         # Return full representation for convenience.
         return Response(EquipoSerializer(equipo).data)
+
 
 class DependenciaListCreateView(generics.ListCreateAPIView):
     queryset = Dependencia.objects.all()
@@ -79,7 +80,21 @@ class HistorialView(APIView):
 class EventosView(APIView):
     def get(self, request):
         from .models import Evento
+
         eventos = Evento.objects.all()
         if request.GET.get("equipo"):
             eventos = eventos.filter(equipo_id=request.GET["equipo"])
-        return Response(list(eventos.values("id","equipo_id","equipo__interno","equipo__placa","fecha","tipo","anterior","nuevo")))
+        return Response(
+            list(
+                eventos.values(
+                    "id",
+                    "equipo_id",
+                    "equipo__interno",
+                    "equipo__placa",
+                    "fecha",
+                    "tipo",
+                    "anterior",
+                    "nuevo",
+                )
+            )
+        )

@@ -56,7 +56,19 @@
 }
 
 @media print {
-  body:has(.etiquetas) :is(aside,main > :not(article:has(.etiquetas)),article:has(.etiquetas) > :not(.etiquetas)){display:none!important}
-  .etiquetas{display:block}
-  .etiquetas img{break-inside:avoid;width:75mm}
+  body:has(.etiquetas)
+    :is(
+      aside,
+      main > :not(article:has(.etiquetas)),
+      article:has(.etiquetas) > :not(.etiquetas)
+    ) {
+    display: none !important;
+  }
+  .etiquetas {
+    display: block;
+  }
+  .etiquetas img {
+    break-inside: avoid;
+    width: 75mm;
+  }
 }

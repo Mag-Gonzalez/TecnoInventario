@@ -1,4 +1,4 @@
-﻿import csv
+import csv
 import hashlib
 import io
 import re
@@ -17,7 +17,7 @@ from rest_framework.views import APIView
 from .models import Dependencia, Equipo
 from .serializers import EquipoSerializer
 
-CAMPOS = list(EquipoSerializer.Meta.fields[1:-1])
+CAMPOS = list(EquipoSerializer.Meta.fields[1:15])
 
 
 def clave(valor):

@@ -1,4 +1,5 @@
-﻿from django.db import transaction
+from django.db.models import Q
+from django.db import transaction
 from rest_framework.views import APIView
 from rest_framework import generics
 from rest_framework.response import Response
@@ -18,6 +19,10 @@ class EquipoListCreateView(generics.ListCreateAPIView):
 
 
 class EquipoDetailView(generics.RetrieveUpdateAPIView):
+    @transaction.atomic
+    def update(self, *args, **kwargs):
+        return super().update(*args, **kwargs)
+
     queryset = Equipo.objects.select_related("dependencia").all()
     serializer_class = EquipoSerializer
 
@@ -31,7 +36,7 @@ class EquipoBuscarPorPlacaView(generics.RetrieveAPIView):
     def get_object(self):
         queryset = self.filter_queryset(self.get_queryset())
         placa = self.kwargs[self.lookup_url_kwarg]
-        return get_object_or_404(queryset, placa=placa)
+        return get_object_or_404(queryset, Q(placa=placa)|Q(interno=placa))
 
 
 class EquipoUbicacionUpdateView(generics.UpdateAPIView):
@@ -44,7 +49,7 @@ class EquipoUbicacionUpdateView(generics.UpdateAPIView):
     def get_object(self):
         queryset = self.filter_queryset(self.get_queryset())
         placa = self.kwargs[self.lookup_url_kwarg]
-        return get_object_or_404(queryset, placa=placa)
+        return get_object_or_404(queryset, Q(placa=placa)|Q(interno=placa))
 
     @transaction.atomic
     def patch(self, request, *args, **kwargs):
@@ -69,3 +74,12 @@ class HistorialView(APIView):
     def get(self, request, pk):
         equipo = get_object_or_404(Equipo, pk=pk)
         return Response(list(equipo.movimientos.values()))
+
+
+class EventosView(APIView):
+    def get(self, request):
+        from .models import Evento
+        eventos = Evento.objects.all()
+        if request.GET.get("equipo"):
+            eventos = eventos.filter(equipo_id=request.GET["equipo"])
+        return Response(list(eventos.values("id","equipo_id","equipo__interno","equipo__placa","fecha","tipo","anterior","nuevo")))

@@ -1,4 +1,4 @@
-﻿import { Archivos, Historial } from "./extras";
+import { Archivos, Historial } from "./extras";
 import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -15,63 +15,8 @@ import {
 } from "lucide-react";
 import "./style.css";
 
-const fields = {
-  regional: "Regional",
-  centro: "Centro",
-  modulo: "Módulo",
-  placa: "Placa",
-  descripcion: "Descripción",
-  descripcion_actual: "Descripción actual",
-  modelo: "Modelo",
-  serial: "Serial",
-  fecha_adquisicion: "Fecha de adquisición",
-  marca: "Marca",
-  bodega: "Bodega",
-  valor_ingreso: "Valor de ingreso",
-};
-type Equipo = Record<keyof typeof fields, string> & {
-  id: number;
-  piso: number | null;
-  dependencia: number | null;
-  dependencia_nombre: string | null;
-};
-type Dep = { id: number; nombre: string };
-const pages = ["Inicio", "Escanear equipo", "Inventario", "Dependencias"];
-const money = (n: number) =>
-  n.toLocaleString("es-CO", {
-    style: "currency",
-    currency: "COP",
-    minimumFractionDigits: 2,
-  });
-const located = (e: Equipo) => !!(e.piso && e.dependencia);
-const locationText = (e: Equipo) =>
-  [e.piso && "Piso " + e.piso, e.dependencia_nombre]
-    .filter(Boolean)
-    .join(" · ") || "Pendiente";
-const url = (code: string) =>
-  "/api/equipos/placa/" + encodeURIComponent(code) + "/";
-async function api<T>(path: string, method = "GET", data?: object): Promise<T> {
-  const res = await fetch(path, {
-    method,
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(data),
-  });
-  if (res.status === 404)
-    throw Error(
-      method === "GET"
-        ? "No se encontró un equipo con esa placa."
-        : "El registro ya no existe.",
-    );
-  if (!res.ok) {
-    const detail = await res.json().catch(() => null);
-    throw Error(
-      detail?.non_field_errors?.[0] ||
-        detail?.nombre?.[0] ||
-        "No se pudo completar la operación. Revisa los datos y la conexión.",
-    );
-  }
-  return res.json();
-}
+import {Editor} from './Equipo'
+import {fields, type Equipo,type Dep,pages,money,located,locationText,url,api} from './shared'
 function Home({ items, scan }: { items: Equipo[]; scan: () => void }) {
   const count = items.length,
     done = items.filter(located).length,
@@ -157,6 +102,7 @@ function Home({ items, scan }: { items: Equipo[]; scan: () => void }) {
   );
 }
 function App() {
+  const [edit,setEdit]=useState(false),[status,setStatus]=useState('activos'),[dp,setDp]=useState('')
   const [page, setPage] = useState(0),
     [items, setItems] = useState<Equipo[]>([]),
     [deps, setDeps] = useState<Dep[]>([]);
@@ -183,7 +129,7 @@ function App() {
     (!!selected &&
       (floor !== String(selected.piso ?? "") ||
         dep !== String(selected.dependencia ?? ""))) ||
-    name !== (editing?.nombre ?? "");
+    name !== (editing?.nombre ?? "") || dp!==String(editing?.piso??"") || edit;
   useEffect(() => {
     if (!dirty) return;
     const warn = (event: BeforeUnloadEvent) => {
@@ -253,7 +199,7 @@ function App() {
       setDep("");
     }
     setCode("");
-    setEditing(undefined);
+    setEdit(false);setDp("");setEditing(undefined);
     setName("");
     setPage(i);
     if (i === 1) requestAnimationFrame(() => input.current?.focus());
@@ -267,8 +213,8 @@ function App() {
     void run(async () => {
       choose();
       const e = await api<Equipo>(url(code.trim()));
-      setRepeat(seen.current.has(e.placa));
-      seen.current.add(e.placa);
+      setRepeat(seen.current.has(e.interno));
+      seen.current.add(e.interno);
       choose(e);
       setCode("");
     }, true);
@@ -280,7 +226,7 @@ function App() {
       !target ||
       !confirm(
         "¿Confirmar ubicación de la placa " +
-          e.placa +
+          (e.placa||e.interno) +
           "?\nDe: " +
           locationText(e) +
           "\nA: Piso " +
@@ -291,7 +237,7 @@ function App() {
     )
       return;
     void run(async () => {
-      const updated = await api<Equipo>(url(e.placa) + "ubicacion/", "PATCH", {
+      const updated = await api<Equipo>(url(e.placa||e.interno) + "ubicacion/", "PATCH", {
         anterior: [e.piso, e.dependencia],
         piso: Number(floor),
         dependencia: Number(dep),
@@ -299,7 +245,7 @@ function App() {
       setItems(items.map((x) => (x.id === updated.id ? updated : x)));
       choose(batch ? undefined : updated);
       setCode("");
-      setMsg("Ubicación guardada para la placa " + updated.placa + ".");
+      setMsg("Ubicación guardada para la placa " + (updated.placa||updated.interno) + ".");
     }, page === 1);
   }
   function saveDep() {
@@ -307,7 +253,7 @@ function App() {
       const saved = await api<Dep>(
         "/api/dependencias/" + (editing ? editing.id + "/" : ""),
         editing ? "PATCH" : "POST",
-        { nombre: name.trim() },
+        { nombre: name.trim(),piso:Number(dp) },
       );
       setDeps(
         [...deps.filter((d) => d.id !== saved.id), saved].sort((a, b) =>
@@ -321,17 +267,23 @@ function App() {
             : e,
         ),
       );
-      setEditing(undefined);
+      setEdit(false);setDp("");setEditing(undefined);
       setName("");
       setMsg("Dependencia guardada.");
     });
   }
+  function changeEquipment(e:Equipo,data:object){
+    void run(async()=>{
+      const updated=await api<Equipo>('/api/equipos/'+e.id+'/','PATCH',data)
+      setItems(items.map(x=>x.id===e.id?updated:x));choose(updated);setEdit(false);setMsg("Cambios guardados.")
+    })
+  }
   const filtered = items.filter(
     (e) =>
-      (!pending || !located(e)) &&
+      (status==="todos"||e.activo===(status==="activos"))&&(!pending || !located(e)) &&
       (!level || String(e.piso) === level) &&
       (!area || String(e.dependencia) === area) &&
-      [e.placa, e.descripcion, e.descripcion_actual].some((v) =>
+      [e.placa,e.interno,e.marca,e.modelo, e.descripcion, e.descripcion_actual].some((v) =>
         v?.toLowerCase().includes(query.trim().toLowerCase()),
       ),
   );
@@ -357,7 +309,7 @@ function App() {
           value={floor}
           onChange={(ev) => {
             clear();
-            setFloor(ev.target.value);
+            setDep("");setFloor(ev.target.value);
           }}
         >
           <option value="">Seleccionar</option>
@@ -376,7 +328,7 @@ function App() {
           }}
         >
           <option value="">Seleccionar</option>
-          {options}
+          {options.filter((_,i)=>deps[i].activa&&deps[i].piso===Number(floor))}
         </select>
       </label>
     </>
@@ -512,9 +464,10 @@ function App() {
           <>
             <article>
               <div className="flex justify-between flex-wrap gap-2">
-                <h2>Placa {selected.placa}</h2>
+                <h2>{selected.placa||"Sin placa"} · {selected.interno}</h2>
                 <b>Ubicación actual · {locationText(selected)}</b>
               </div>
+              {!selected.activo&&<p className="text-red-700">Equipo dado de baja</p>}
               {page === 1 && (
                 <div className="text-amber-800 mt-2" role="status">
                   {repeat && (
@@ -540,7 +493,7 @@ function App() {
                 {!batch && destination}
                 <button
                   className="primary"
-                  disabled={busy || !dirty || !floor || !dep}
+                  disabled={!selected.activo||busy || !dirty || !floor || !dep}
                 >
                   {batch ? "Confirmar ubicación" : "Guardar ubicación"}
                 </button>
@@ -563,6 +516,9 @@ function App() {
             </article>
             <article>
               <h2>Información del equipo</h2>
+              <p>Ingreso: {selected.ingreso?new Date(selected.ingreso).toLocaleString("es-CO"):"Sin fecha registrada"}</p>
+              {page===2&&!edit&&<div className="flex flex-wrap gap-2"><button className="active" disabled={busy} onClick={()=>{if(discard()){choose(selected);setEdit(true)}}}>Editar información</button>
+              <button disabled={busy} onClick={()=>{if(discard()&&confirm((selected.activo?"¿Dar de baja ":"¿Restaurar ")+selected.interno+"?"))changeEquipment(selected,{activo:!selected.activo})}}>{selected.activo?"Dar de baja":"Restaurar"}</button></div>}
               <dl className="grid sm:grid-cols-2 lg:grid-cols-3 gap-5 mt-5">
                 {(Object.keys(fields) as (keyof typeof fields)[]).map((k) => (
                   <div key={k}>
@@ -578,6 +534,7 @@ function App() {
                 ))}
               </dl>
             </article>
+            {edit&&<Editor mode="editar" initial={selected} deps={deps} busy={busy} save={data=>changeEquipment(selected,data)} cancel={()=>setEdit(false)}/>}
             <Historial
               key={[selected.id, selected.piso, selected.dependencia].join("-")}
               id={selected.id}
@@ -609,7 +566,7 @@ function App() {
               <label>
                 Buscar
                 <input
-                  placeholder="Placa o descripción"
+                  placeholder="Código, descripción, marca o modelo"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                 />
@@ -640,6 +597,7 @@ function App() {
                 Solo pendientes
               </label>
             </div>
+            <label className="block mt-3 max-w-xs">Estado<select value={status} onChange={e=>setStatus(e.target.value)}><option value="activos">Activos</option><option value="bajas">Dados de baja</option><option value="todos">Todos</option></select></label>
             <p className="my-4">{filtered.length} equipos</p>
             <div className="overflow-x-auto">
               <table className="w-full text-left">
@@ -654,7 +612,7 @@ function App() {
                 <tbody>
                   {filtered.map((e) => (
                     <tr key={e.id}>
-                      <td>{e.placa}</td>
+                      <td>{e.placa||"Sin placa"}<p>{e.interno} {!e.activo&&"· Baja"}</p></td>
                       <td>{e.descripcion || "—"}</td>
                       <td>{locationText(e)}</td>
                       <td>
@@ -687,6 +645,7 @@ function App() {
                 }}
               >
                 <label className="flex-1">
+                  Piso<select value={dp} required onChange={ev=>setDp(ev.target.value)}><option value="">Seleccionar</option>{floors}</select></label><label className="flex-1">
                   Nombre de la dependencia
                   <input
                     required
@@ -701,7 +660,7 @@ function App() {
                 </label>
                 <button
                   className="primary"
-                  disabled={busy || !name.trim() || !dirty}
+                  disabled={busy || !dp || !name.trim() || !dirty}
                 >
                   {editing ? "Guardar cambios" : "Crear dependencia"}
                 </button>
@@ -720,16 +679,17 @@ function App() {
               {!deps.length && <p>No hay dependencias registradas.</p>}
               {deps.map((d) => (
                 <div
-                  className="flex items-center justify-between py-2"
+                  className="flex flex-wrap items-center justify-between py-2"
                   key={d.id}
                 >
-                  {d.nombre}
+                  <button onClick={()=>{if(!discard())return;setArea(String(d.id));setStatus("todos");setLevel("");setQuery("");setPending(false);setDp("");setEditing(undefined);setName("");setPage(2)}}>{d.nombre} · Piso {d.piso||"—"} · {items.filter(x=>x.dependencia===d.id).length} equipos</button>
+                  <button disabled={busy} onClick={()=>{if(confirm("¿Cambiar el estado de esta dependencia?"))void run(async()=>{const updated=await api<Dep>("/api/dependencias/"+d.id+"/","PATCH",{activa:!d.activa});setDeps(deps.map(x=>x.id===d.id?updated:x))})}}>{d.activa?"Desactivar":"Reactivar"}</button>
                   <button
                     disabled={busy}
                     onClick={() => {
                       if (discard()) {
                         clear();
-                        setEditing(d);
+                        setDp(String(d.piso||""));setEditing(d);
                         setName(d.nombre);
                         window.scrollTo(0, 0);
                       }

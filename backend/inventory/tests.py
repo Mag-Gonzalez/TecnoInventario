@@ -8,7 +8,7 @@ from .models import Dependencia, Equipo
 
 class EquipoAPITests(APITestCase):
     def setUp(self):
-        self.dependencia = Dependencia.objects.create(nombre="Laboratorio Redes")
+        self.dependencia = Dependencia.objects.create(piso=6,nombre="Laboratorio Redes")
         self.equipo = Equipo.objects.create(
             regional="5",
             centro="001000",

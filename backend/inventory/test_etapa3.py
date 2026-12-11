@@ -1,4 +1,4 @@
-﻿from io import BytesIO
+from io import BytesIO
 from unittest.mock import patch
 
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -13,7 +13,7 @@ class EtapaTresTests(APITestCase):
 
     def setUp(self):
         self.equipo = Equipo.objects.create(placa="001")
-        self.area = Dependencia.objects.create(nombre="Prueba")
+        self.area = Dependencia.objects.create(piso=6,nombre="Prueba")
         self.url = "/api/equipos/placa/001/ubicacion/"
         self.destino = {"piso": 6, "dependencia": self.area.id}
 
@@ -24,8 +24,9 @@ class EtapaTresTests(APITestCase):
         self.assertFalse(Movimiento.objects.exists())
 
     def test_historial_sin_repeticiones(self):
+        otra = Dependencia.objects.create(piso=7,nombre="Otro piso")
         for piso in [6, 6, 7]:
-            r = self.client.patch(self.url, {**self.destino, "piso": piso})
+            r = self.client.patch(self.url, {"dependencia":otra.id if piso==7 else self.area.id, "piso": piso})
             self.assertEqual(r.status_code, 200)
         self.area.nombre = "Otro"
         self.area.save()

@@ -1,0 +1,56 @@
+﻿@import "tailwindcss";
+@layer base {
+  body {
+    @apply bg-[#f5f7f6] text-slate-800 text-sm;
+  }
+  article {
+    @apply bg-white rounded-xl border border-gray-200 p-5 min-w-0;
+    overflow-wrap: anywhere;
+  }
+  p,
+  dt {
+    @apply text-slate-500;
+  }
+  h2 {
+    @apply text-lg font-semibold;
+  }
+  dd {
+    @apply font-medium mt-1;
+  }
+  button {
+    @apply flex items-center gap-2 rounded-lg px-3 py-3 font-semibold cursor-pointer hover:bg-gray-100 disabled:opacity-60 disabled:cursor-default;
+  }
+  form {
+    @apply flex items-end gap-3 flex-wrap;
+  }
+  label {
+    @apply font-medium min-w-32;
+  }
+  input:not([type="checkbox"]),
+  select {
+    @apply block bg-white w-full border border-slate-300 rounded-lg px-3 h-11 mt-1 font-normal focus:outline-green-700;
+  }
+  td,
+  th {
+    @apply border-b border-gray-100 px-2 py-2;
+  }
+  th {
+    @apply bg-gray-50 text-slate-600;
+  }
+  @media (max-width: 640px) {
+    form > * {
+      min-width: 100%;
+      justify-content: center;
+    }
+    nav button {
+      font-size: 12px;
+      padding: 8px 4px;
+    }
+  }
+}
+.primary {
+  @apply bg-green-700 hover:bg-green-800 text-white justify-center;
+}
+.active {
+  @apply bg-green-50 text-green-800;
+}

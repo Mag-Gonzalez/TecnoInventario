@@ -1,4 +1,4 @@
-﻿from rest_framework.test import APITestCase
+from rest_framework.test import APITestCase
 from .models import Equipo, Dependencia, Jornada
 
 
@@ -52,3 +52,14 @@ class RecorridoTests(APITestCase):
         self.assertFalse(self.op('leer',codigo='Z',dependencia=self.c.pk)['lecturas'][0]['novedad'])
         self.assertEqual(len(self.op('finalizar')['pendientes']),2)
 
+
+    def test_reportes(self):
+        from io import BytesIO
+        from openpyxl import load_workbook
+        self.op("leer",codigo="U")
+        for tipo, cantidad in [("pendientes",2),("inconsistencias",1),("resultados",3)]:
+            ruta=f"/api/jornadas/{self.j['id']}/exportar/?tipo={tipo}"
+            self.assertEqual(load_workbook(BytesIO(self.client.get(ruta).content)).active.max_row,cantidad+1)
+        for filtro in ["piso=7","dependencia="+str(self.c.id)]:
+            r=self.client.get("/api/equipos/exportar/?"+filtro)
+            self.assertEqual(load_workbook(BytesIO(r.content)).active.max_row,2)

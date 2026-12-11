@@ -1,3 +1,5 @@
+import {Reportes,Resumen} from './Reportes'
+import {FileSpreadsheet} from 'lucide-react'
 import {Historial as Eventos} from './Historial'
 import {beep,sonido} from './shared'
 import {History} from 'lucide-react'
@@ -37,10 +39,10 @@ function Home({ items, scan }: { items: Equipo[]; scan: () => void }) {
     <>
       <div className="grid sm:grid-cols-2 xl:grid-cols-4 gap-4">
         {[
-          "Total de equipos",
+          "Equipos activos",
           "Valor total (COP)",
           "Equipos ubicados",
-          "Pendientes",
+          "Sin ubicación",
         ].map((name, i) => {
           const Icon = [Boxes, Wallet, MapPin, Clock3][i];
           return (
@@ -355,8 +357,8 @@ function App() {
           </div>
         </div>
         <nav className="grid grid-cols-2 md:grid-cols-1 gap-2">
-          {[0,4,2,1,6,3,5,7].map(i => { const title=pages[i];
-            const Icon = [LayoutDashboard, ScanBarcode, Boxes, Building2,PlusCircle,Barcode,ClipboardCheck,History][i];
+          {[0,4,2,1,6,3,5,7,8].map(i => { const title=pages[i];
+            const Icon = [LayoutDashboard, ScanBarcode, Boxes, Building2,PlusCircle,Barcode,ClipboardCheck,History,FileSpreadsheet][i];
             return (
               <button
                 key={title}
@@ -388,6 +390,7 @@ function App() {
             }
           </p>
         </header>
+        {page===8&&<Reportes deps={deps} list={jornadas}/>}
         {page===7&&<Eventos/>}
         {ready&&page===6&&<Fisico list={jornadas} update={j=>setJornadas([j,...jornadas.filter(x=>x.id!==j.id)])} refresh={async()=>setItems(await api<Equipo[]>("/api/equipos/"))} create={code=>{navigate(4);setStart(code)}} items={items} deps={deps} busy={busy} run={run}/>}
         {page===4&&<Ingreso deps={deps} busy={busy} run={run} start={start} created={e=>setItems([e,...items])} open={e=>{navigate(2);choose(e)}}/>}
@@ -470,7 +473,8 @@ function App() {
           </p>
         )}
         {!ready && !busy && <button onClick={load}>Reintentar</button>}
-        {ready && page === 0 && <Home items={items} scan={() => navigate(1)} />}
+        {ready && page === 0 && <><div className="flex gap-3 flex-wrap"><button className="active" onClick={()=>navigate(4)}>Registrar equipo</button><button className="active" onClick={()=>navigate(6)}>Inventario físico por piso</button></div>
+<Home items={items.filter(e=>e.activo)} scan={() => navigate(1)} /><Resumen items={items} deps={deps} list={jornadas} go={navigate}/></>}
         {page === 1 && !selected && !error && !busy && (
           <article className="text-center py-14">
             <ScanBarcode size={54} className="mx-auto text-green-700 mb-4" />

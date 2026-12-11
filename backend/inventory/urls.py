@@ -1,7 +1,7 @@
 from .jornadas import JornadasView
 from django.urls import path
 
-from .archivos import ImportarView, ExportarView
+from .archivos import ImportarView, ExportarView, ResultadosView
 from .views import (
     EventosView, HistorialView,
     DependenciaDetailView,
@@ -22,6 +22,7 @@ def entorno(request):
 
 urlpatterns = [
     path("entorno/",entorno),
+    path("jornadas/<int:pk>/exportar/", ResultadosView.as_view()),
     path("jornadas/", JornadasView.as_view()),
     path("jornadas/<int:pk>/", JornadasView.as_view()),
     path("eventos/", EventosView.as_view()),

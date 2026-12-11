@@ -77,7 +77,7 @@ def normalizar(datos, areas):
 def vista_previa(archivo):
     lector = filas(archivo)
     columnas = [clave(c) for c in next(lector)]
-    if "placa" not in columnas or len(set(columnas)) != len(columnas) or set(columnas)-set(CAMPOS):
+    if "placa" not in columnas or len(set(columnas)) != len(columnas) or set(columnas)-set(CAMPOS+["interno","activo","ingreso"]):
         raise ValidationError("Revisa los encabezados. Incluye placa y evita columnas desconocidas o repetidas.")
     areas = dict(Dependencia.objects.values_list("nombre", "id"))
     placas = set()
@@ -94,6 +94,12 @@ def vista_previa(archivo):
         try:
             if len(fila) != len(columnas):
                 raise ValueError("Número de columnas incorrecto.")
+            if datos.get("interno"):
+                if Equipo.objects.filter(interno=datos["interno"]).exists():
+                    raise ValueError("Identificador interno existente.")
+                raise ValueError("El identificador interno lo asigna el sistema. Deja esa columna vacía.")
+            if "activo" in datos or "ingreso" in datos:
+                raise ValueError("El estado y la fecha de ingreso se asignan al registrar.")
             original = fila[columnas.index("placa")]
             if original is not None and not isinstance(original, str):
                 if type(original) is not int or original < 0 or original >= 10**15:
@@ -143,25 +149,73 @@ class ImportarView(APIView):
         return Response({"creados": len(validos)}, status=201)
 
 
+def excel(nombre, campos, filas):
+    libro = Workbook()
+    hoja = libro.active
+    hoja.title = nombre
+    hoja.append(campos)
+    hoja.freeze_panes = "A2"
+    for fila, datos in enumerate(filas, 2):
+        for columna, valor in enumerate(datos, 1):
+            celda = hoja.cell(fila, columna, valor)
+            if isinstance(valor, str):
+                celda.data_type = "s"
+            if campos[columna-1] == "valor_ingreso":
+                celda.number_format = "0.00"
+    for col in hoja.columns:
+        hoja.column_dimensions[col[0].column_letter].width = min(55, max(15, max(len(str(c.value)) for c in col)+3))
+    hoja.auto_filter.ref = hoja.dimensions
+    respuesta = HttpResponse(content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    respuesta["Content-Disposition"] = f'attachment; filename="{nombre}.xlsx"'
+    libro.save(respuesta)
+    return respuesta
+
+
 class ExportarView(APIView):
     def get(self, request):
-        libro = Workbook()
-        hoja = libro.active
-        hoja.title = "Inventario"
-        hoja.append(CAMPOS)
-        hoja.freeze_panes = "A2"
-        for fila, equipo in enumerate(Equipo.objects.select_related("dependencia"), 2):
-            for columna, campo in enumerate(CAMPOS, 1):
-                valor = getattr(equipo, campo)
-                if campo == "dependencia" and valor:
-                    valor = valor.nombre
-                celda = hoja.cell(fila, columna, valor)
-                if isinstance(valor, str):
-                    celda.data_type = "s"
-                if campo == "valor_ingreso":
-                    celda.number_format = "0.00"
-        respuesta = HttpResponse(content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
-        respuesta["Content-Disposition"] = 'attachment; filename="inventario.xlsx"'
-        libro.save(respuesta)
-        return respuesta
+        equipos = Equipo.objects.select_related("dependencia")
+        for filtro in ("piso","dependencia"):
+            valor=request.GET.get(filtro)
+            if valor:
+                if not valor.isdigit():
+                    raise ValidationError("Filtro inválido.")
+                equipos=equipos.filter(**{filtro:valor})
+        campos = CAMPOS[:-2]+["interno","activo","ingreso"]+CAMPOS[-2:]
 
+        def valores(e):
+            fila=[getattr(e,c) for c in CAMPOS[:-2]]
+            return fila+[e.interno,e.activo,e.ingreso.isoformat() if e.ingreso else None,
+                         e.piso,e.dependencia.nombre if e.dependencia else None]
+        return excel("Inventario",campos,(valores(e) for e in equipos))
+
+
+class ResultadosView(APIView):
+    def get(self, request, pk):
+        from .jornadas import resumen, Jornada, get_object_or_404
+        j = get_object_or_404(Jornada,pk=pk)
+        datos = resumen(j)
+        tipo = request.GET.get("tipo","resultados")
+        campos = ["jornada","piso","inicio","fin","estado","placa","interno","descripcion","piso esperado",
+                  "dependencia esperada","codigo leido","fecha lectura","piso observado","dependencia observada",
+                  "novedad","corregida"]
+        filas=[]
+        base=[j.pk,j.piso,j.inicio.isoformat(),j.fin.isoformat() if j.fin else None]
+        lecturas = {l["equipo_id"]:l for l in datos["lecturas"] if l["equipo_id"]}
+        def agregar(estado,e,l):
+            obs=l.get("observado",{})
+            filas.append(base+[estado,e.get("placa"),e.get("interno"),e.get("descripcion"),e.get("piso"),
+                         e.get("nombre"),l.get("codigo"),l["fecha"].isoformat() if l else None,obs.get("piso"),
+                         obs.get("nombre"),l.get("novedad"),l.get("corregida")])
+        if tipo!="inconsistencias":
+            for e in j.esperados:
+                l=lecturas.get(e["id"],{})
+                if not l.get("confirmada") or tipo=="resultados":
+                    agregar("Verificado" if l.get("confirmada") else "Pendiente",e,l)
+        if tipo!="pendientes":
+            for l in datos["lecturas"]:
+                if tipo=="inconsistencias" and not l["novedad"]:
+                    continue
+                if tipo=="resultados" and any(e["id"]==l["equipo_id"] for e in j.esperados):
+                    continue
+                agregar("Adicional" if l["adicional"] else "Verificado" if l["confirmada"] else "Novedad",l["registrado"],l)
+        return excel(f"Jornada-{pk}-{tipo}" if tipo in ("resultados","pendientes","inconsistencias") else "Jornada",campos,filas)

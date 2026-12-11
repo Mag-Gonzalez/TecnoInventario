@@ -1,4 +1,4 @@
-﻿@import "tailwindcss";
+@import "tailwindcss";
 @layer base {
   body {
     @apply bg-[#f5f7f6] text-slate-800 text-sm;
@@ -53,4 +53,10 @@
 }
 .active {
   @apply bg-green-50 text-green-800;
+}
+
+@media print {
+  body:has(.etiquetas) :is(aside,main > :not(article:has(.etiquetas)),article:has(.etiquetas) > :not(.etiquetas)){display:none!important}
+  .etiquetas{display:block}
+  .etiquetas img{break-inside:avoid;width:75mm}
 }

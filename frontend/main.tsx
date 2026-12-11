@@ -1,3 +1,5 @@
+import {Ingreso,Labels} from './Ingreso'
+import {PlusCircle,Barcode} from 'lucide-react'
 import { Archivos, Historial } from "./extras";
 import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -103,6 +105,7 @@ function Home({ items, scan }: { items: Equipo[]; scan: () => void }) {
 }
 function App() {
   const [edit,setEdit]=useState(false),[status,setStatus]=useState('activos'),[dp,setDp]=useState('')
+  const [start,setStart]=useState("")
   const [page, setPage] = useState(0),
     [items, setItems] = useState<Equipo[]>([]),
     [deps, setDeps] = useState<Dep[]>([]);
@@ -201,7 +204,7 @@ function App() {
     setCode("");
     setEdit(false);setDp("");setEditing(undefined);
     setName("");
-    setPage(i);
+    setStart("");setPage(i);
     if (i === 1) requestAnimationFrame(() => input.current?.focus());
   }
   function search() {
@@ -344,8 +347,8 @@ function App() {
           </div>
         </div>
         <nav className="grid grid-cols-2 md:grid-cols-1 gap-2">
-          {pages.map((title, i) => {
-            const Icon = [LayoutDashboard, ScanBarcode, Boxes, Building2][i];
+          {[0,4,2,1,3,5].map(i => { const title=pages[i];
+            const Icon = [LayoutDashboard, ScanBarcode, Boxes, Building2,PlusCircle,Barcode][i];
             return (
               <button
                 key={title}
@@ -374,6 +377,8 @@ function App() {
             }
           </p>
         </header>
+        {page===4&&<Ingreso deps={deps} busy={busy} run={run} start={start} created={e=>setItems([e,...items])} open={e=>{navigate(2);choose(e)}}/>}
+        {page===5&&<Labels items={items}/>}
         {page === 1 && (
           <article>
             <label className="flex gap-2 items-center mb-4">
@@ -418,14 +423,14 @@ function App() {
               }}
             >
               <label className="flex-1">
-                Placa del equipo
+                Placa o identificador interno
                 <input
                   autoFocus
                   autoComplete="off"
                   ref={input}
                   required
                   readOnly={busy}
-                  placeholder="Escanear o escribir placa"
+                  placeholder="Escanear o escribir código"
                   value={code}
                   onChange={(ev) => {
                     clear();
@@ -493,7 +498,7 @@ function App() {
                 {!batch && destination}
                 <button
                   className="primary"
-                  disabled={!selected.activo||busy || !dirty || !floor || !dep}
+                  disabled={edit||!selected.activo||busy || !dirty || !floor || !dep}
                 >
                   {batch ? "Confirmar ubicación" : "Guardar ubicación"}
                 </button>
@@ -535,6 +540,7 @@ function App() {
               </dl>
             </article>
             {edit&&<Editor mode="editar" initial={selected} deps={deps} busy={busy} save={data=>changeEquipment(selected,data)} cancel={()=>setEdit(false)}/>}
+            <Labels single items={[selected]}/>
             <Historial
               key={[selected.id, selected.piso, selected.dependencia].join("-")}
               id={selected.id}

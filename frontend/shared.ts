@@ -19,7 +19,7 @@ export type Equipo = Record<keyof typeof fields, string> & {
   dependencia_nombre:string | null;
 };
 export type Dep = { id: number; nombre:string; piso:number; activa:boolean };
-export const pages = ["Inicio", "Escanear equipo", "Inventario", "Dependencias"];
+export const pages = ["Inicio", "Escáner", "Gestión de equipos", "Dependencias","Ingreso de equipos","Etiquetas"];
 export const money = (n: number) =>
   n.toLocaleString("es-CO", {
     style: "currency",

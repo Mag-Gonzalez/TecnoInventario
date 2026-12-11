@@ -1,5 +1,5 @@
-﻿import {useState,useRef,useEffect} from 'react'
-import {api,money,type Equipo,type Dep} from './shared'
+import {useState,useRef,useEffect} from 'react'
+import {beep,api,money,type Equipo,type Dep} from './shared'
 type Ficha={id:number,placa:string,interno:string,descripcion:string,piso:number,nombre:string}
 type Lectura={id:number,codigo:string,fecha:string,novedad:string,registrado:Partial<Ficha>,observado:Ficha,confirmada:boolean,corregida:boolean,adicional:boolean}
 export type Jornada={id:number,piso:number,dependencia:number,inicio:string,fin:string|null,pausada:boolean,esperados:Ficha[],pendientes:Ficha[],verificados:number,adicionales:number,inconsistencias:number,lecturas:Lectura[],lectura?:number,repetida?:boolean}
@@ -21,8 +21,9 @@ export function Fisico({items,deps,busy,run,list,update,create,refresh}:Props){
  void run(async()=>{
  try{
  const r=await api<Jornada>('/api/jornadas/'+(j?j.id+'/':''),'POST',{accion,dependencia:j?.dependencia,...data})
+ if(accion==='leer'||accion==='confirmar')beep(r.repetida||accion==='leer'&&r.lecturas.find(x=>x.id===r.lectura)?.novedad?'warn':'ok')
  update(r);setId(r.id);setCurrent(r.lectura);setCode('')
- setStatus(r.repetida?'Lectura repetida · sin duplicar':accion==='confirmar'?'Presencia verificada':accion==='leer'?'Lectura recibida':'')
+ setStatus(r.repetida?'Lectura repetida · sin duplicar':accion==='confirmar'?'Presencia verificada':accion==='leer'?'Equipo o código encontrado':'')
  if(accion==='confirmar')await refresh()
  }finally{setTimeout(focus,10)}
  })

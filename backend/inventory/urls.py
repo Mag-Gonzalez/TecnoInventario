@@ -12,7 +12,16 @@ from .views import (
     EquipoUbicacionUpdateView,
 )
 
+from django.conf import settings
+from django.http import JsonResponse
+
+
+def entorno(request):
+    return JsonResponse({"demo":getattr(settings,"DEMO",False)})
+
+
 urlpatterns = [
+    path("entorno/",entorno),
     path("jornadas/", JornadasView.as_view()),
     path("jornadas/<int:pk>/", JornadasView.as_view()),
     path("eventos/", EventosView.as_view()),

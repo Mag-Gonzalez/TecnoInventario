@@ -1,6 +1,6 @@
-﻿import {useState,useRef,useEffect} from 'react'
+import {useState,useRef,useEffect} from 'react'
 import JsBarcode from 'jsbarcode'
-import {api,url,type Equipo,type Dep,locationText} from './shared'
+import {beep,api,url,type Equipo,type Dep,locationText} from './shared'
 import {Editor} from './Equipo'
 
 function etiqueta(e:Equipo){
@@ -38,16 +38,16 @@ export function Ingreso({deps,busy,run,created,open,start}:{deps:Dep[],busy:bool
  void run(async()=>{
  setFound(undefined)
  const r=await fetch(url(code.trim()))
- if(r.status===404){setDraft({...common,placa:code.trim()});return}
+ if(r.status===404){beep("ok");setDraft({...common,placa:code.trim()});return}
  if(!r.ok)throw Error("No se pudo consultar la placa.")
- setFound(await r.json());input.current?.select()
+ beep("warn");setFound(await r.json());input.current?.select()
  })
  }
  useEffect(()=>{if(start)lookup()},[])
  function save(data:object){
  void run(async()=>{
  const e=await api<Equipo>('/api/equipos/','POST',data)
- created(e);setLast(e)
+ beep("ok");created(e);setLast(e)
  const {placa,serial,id,interno,ingreso,activo,...rest}=e
  setCommon(repeat?rest:{});reset()
  if(repeat&&!placa)setDraft(rest)

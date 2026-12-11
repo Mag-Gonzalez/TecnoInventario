@@ -1,3 +1,6 @@
+import {Historial as Eventos} from './Historial'
+import {beep,sonido} from './shared'
+import {History} from 'lucide-react'
 import {Fisico,type Jornada} from './Fisico'
 import {ClipboardCheck} from 'lucide-react'
 import {Ingreso,Labels} from './Ingreso'
@@ -108,6 +111,7 @@ function Home({ items, scan }: { items: Equipo[]; scan: () => void }) {
 function App() {
   const [edit,setEdit]=useState(false),[status,setStatus]=useState('activos'),[dp,setDp]=useState('')
   const [jornadas,setJornadas]=useState<Jornada[]>([])
+  const [demo,setDemo]=useState(false)
   const [start,setStart]=useState("")
   const [page, setPage] = useState(0),
     [items, setItems] = useState<Equipo[]>([]),
@@ -160,6 +164,7 @@ function App() {
     try {
       await fn();
     } catch (e) {
+      beep("error");
       setError(
         e instanceof TypeError
           ? "No se pudo conectar con el servidor."
@@ -177,12 +182,12 @@ function App() {
   }
   function load() {
     return run(async () => {
-      const [list, areas,sessions] = await Promise.all([
+      const [list, areas,sessions,env] = await Promise.all([
         api<Equipo[]>("/api/equipos/"),
-        api<Dep[]>("/api/dependencias/"),api<Jornada[]>("/api/jornadas/"),
+        api<Dep[]>("/api/dependencias/"),api<Jornada[]>("/api/jornadas/"),api<{demo:boolean}>("/api/entorno/"),
       ]);
       setItems(list);
-      setDeps(areas);setJornadas(sessions);
+      setDeps(areas);setJornadas(sessions);setDemo(env.demo);
       setReady(true);
     });
   }
@@ -219,7 +224,7 @@ function App() {
     void run(async () => {
       choose();
       const e = await api<Equipo>(url(code.trim()));
-      setRepeat(seen.current.has(e.interno));
+      beep(!e.activo||located(e)||seen.current.has(e.interno)?"warn":"ok");setRepeat(seen.current.has(e.interno));
       seen.current.add(e.interno);
       choose(e);
       setCode("");
@@ -249,7 +254,7 @@ function App() {
         dependencia: Number(dep),
       });
       setItems(items.map((x) => (x.id === updated.id ? updated : x)));
-      choose(batch ? undefined : updated);
+      beep("ok");choose(batch ? undefined : updated);
       setCode("");
       setMsg("Ubicación guardada para la placa " + (updated.placa||updated.interno) + ".");
     }, page === 1);
@@ -350,8 +355,8 @@ function App() {
           </div>
         </div>
         <nav className="grid grid-cols-2 md:grid-cols-1 gap-2">
-          {[0,4,2,1,6,3,5].map(i => { const title=pages[i];
-            const Icon = [LayoutDashboard, ScanBarcode, Boxes, Building2,PlusCircle,Barcode,ClipboardCheck][i];
+          {[0,4,2,1,6,3,5,7].map(i => { const title=pages[i];
+            const Icon = [LayoutDashboard, ScanBarcode, Boxes, Building2,PlusCircle,Barcode,ClipboardCheck,History][i];
             return (
               <button
                 key={title}
@@ -365,8 +370,11 @@ function App() {
             );
           })}
         </nav>
+        <label className="block mt-4 p-2"><input type="checkbox" defaultChecked onChange={ev=>sonido(ev.target.checked)}/> Sonidos de lectura</label>
       </aside>
       <main className="flex-1 min-w-0 p-4 lg:p-10 space-y-5 max-w-7xl mx-auto">
+        {demo&&<div className="flex flex-wrap justify-between items-center p-3 bg-amber-100 text-amber-950 rounded-lg"><b>DEMOSTRACIÓN · Datos de prueba</b>
+        <button disabled={busy} onClick={()=>{if(confirm("¿Restablecer la demostración? Se perderán únicamente los cambios de prueba."))void run(async()=>{await api("/api/demo/restablecer/","POST",{confirmar:true});window.location.reload()})}}>Restablecer demo</button></div>}
         <header>
           <h1 className="text-3xl font-bold mb-1">{pages[page]}</h1>
           <p>
@@ -380,6 +388,7 @@ function App() {
             }
           </p>
         </header>
+        {page===7&&<Eventos/>}
         {ready&&page===6&&<Fisico list={jornadas} update={j=>setJornadas([j,...jornadas.filter(x=>x.id!==j.id)])} refresh={async()=>setItems(await api<Equipo[]>("/api/equipos/"))} create={code=>{navigate(4);setStart(code)}} items={items} deps={deps} busy={busy} run={run}/>}
         {page===4&&<Ingreso deps={deps} busy={busy} run={run} start={start} created={e=>setItems([e,...items])} open={e=>{navigate(2);choose(e)}}/>}
         {page===5&&<Labels items={items}/>}
@@ -449,7 +458,7 @@ function App() {
             </form>
           </article>
         )}
-        {busy && <p role="status">Procesando…</p>}
+        {busy && <p role="status">{page===1?"Buscando…":"Procesando…"}</p>}
         {error && (
           <p role="alert" className="bg-red-50 text-red-800 p-4">
             {error}
@@ -545,6 +554,7 @@ function App() {
             </article>
             {edit&&<Editor mode="editar" initial={selected} deps={deps} busy={busy} save={data=>changeEquipment(selected,data)} cancel={()=>setEdit(false)}/>}
             <Labels single items={[selected]}/>
+            <Eventos key={JSON.stringify(selected)} id={selected.id}/>
             <Historial
               key={[selected.id, selected.piso, selected.dependencia].join("-")}
               id={selected.id}

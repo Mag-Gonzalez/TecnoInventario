@@ -1,4 +1,5 @@
-﻿import { useEffect, useRef, useState } from "react";
+﻿import { Archivos, Historial } from "./extras";
+import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   Boxes,
@@ -37,7 +38,11 @@ type Equipo = Record<keyof typeof fields, string> & {
 type Dep = { id: number; nombre: string };
 const pages = ["Inicio", "Escanear equipo", "Inventario", "Dependencias"];
 const money = (n: number) =>
-  n.toLocaleString("es-CO", { style: "currency", currency: "COP", minimumFractionDigits: 2 });
+  n.toLocaleString("es-CO", {
+    style: "currency",
+    currency: "COP",
+    minimumFractionDigits: 2,
+  });
 const located = (e: Equipo) => !!(e.piso && e.dependencia);
 const locationText = (e: Equipo) =>
   [e.piso && "Piso " + e.piso, e.dependencia_nombre]
@@ -60,7 +65,8 @@ async function api<T>(path: string, method = "GET", data?: object): Promise<T> {
   if (!res.ok) {
     const detail = await res.json().catch(() => null);
     throw Error(
-      detail?.nombre?.[0] ||
+      detail?.non_field_errors?.[0] ||
+        detail?.nombre?.[0] ||
         "No se pudo completar la operación. Revisa los datos y la conexión.",
     );
   }
@@ -170,6 +176,9 @@ function App() {
     [name, setName] = useState("");
   const input = useRef<HTMLInputElement>(null),
     lock = useRef(false);
+  const [batch, setBatch] = useState(false);
+  const [repeat, setRepeat] = useState(false);
+  const seen = useRef(new Set<string>());
   const dirty =
     (!!selected &&
       (floor !== String(selected.piso ?? "") ||
@@ -230,6 +239,7 @@ function App() {
   }, []);
   function choose(e?: Equipo) {
     setSelected(e);
+    if (batch) return;
     setFloor(String(e?.piso ?? ""));
     setDep(String(e?.dependencia ?? ""));
   }
@@ -237,6 +247,11 @@ function App() {
     if (busy || !discard()) return;
     clear();
     choose();
+    if (i !== 1) {
+      setBatch(false);
+      setFloor("");
+      setDep("");
+    }
     setCode("");
     setEditing(undefined);
     setName("");
@@ -245,21 +260,44 @@ function App() {
   }
   function search() {
     if (!code.trim() || !discard()) return;
+    if (batch && (!floor || !dep)) {
+      setError("Selecciona primero el piso y la dependencia.");
+      return;
+    }
     void run(async () => {
       choose();
       const e = await api<Equipo>(url(code.trim()));
+      setRepeat(seen.current.has(e.placa));
+      seen.current.add(e.placa);
       choose(e);
       setCode("");
     }, true);
   }
   function save(e: Equipo) {
+    if (lock.current || !floor || !dep || !dirty) return;
+    const target = deps.find((d) => String(d.id) === dep);
+    if (
+      !target ||
+      !confirm(
+        "¿Confirmar ubicación de la placa " +
+          e.placa +
+          "?\nDe: " +
+          locationText(e) +
+          "\nA: Piso " +
+          floor +
+          " · " +
+          target.nombre,
+      )
+    )
+      return;
     void run(async () => {
       const updated = await api<Equipo>(url(e.placa) + "ubicacion/", "PATCH", {
+        anterior: [e.piso, e.dependencia],
         piso: Number(floor),
         dependencia: Number(dep),
       });
       setItems(items.map((x) => (x.id === updated.id ? updated : x)));
-      choose(updated);
+      choose(batch ? undefined : updated);
       setCode("");
       setMsg("Ubicación guardada para la placa " + updated.placa + ".");
     }, page === 1);
@@ -308,6 +346,41 @@ function App() {
       <option>7</option>
     </>
   );
+  const destination = (
+    <>
+      {" "}
+      <label>
+        Piso
+        <select
+          required
+          disabled={busy}
+          value={floor}
+          onChange={(ev) => {
+            clear();
+            setFloor(ev.target.value);
+          }}
+        >
+          <option value="">Seleccionar</option>
+          {floors}
+        </select>
+      </label>
+      <label className="flex-1">
+        Dependencia
+        <select
+          required
+          disabled={busy || !deps.length}
+          value={dep}
+          onChange={(ev) => {
+            clear();
+            setDep(ev.target.value);
+          }}
+        >
+          <option value="">Seleccionar</option>
+          {options}
+        </select>
+      </label>
+    </>
+  );
   return (
     <div className="md:flex min-h-screen">
       <aside className="md:w-60 shrink-0 bg-white p-4 border-r border-gray-200">
@@ -351,6 +424,41 @@ function App() {
         </header>
         {page === 1 && (
           <article>
+            <label className="flex gap-2 items-center mb-4">
+              <input
+                type="checkbox"
+                checked={batch}
+                disabled={busy}
+                onChange={(ev) => {
+                  if (!discard()) return;
+                  setBatch(ev.target.checked);
+                  setSelected(undefined);
+                  setCode("");
+                  setFloor("");
+                  setDep("");
+                  clear();
+                  input.current?.focus();
+                }}
+              />
+              Escaneo consecutivo
+            </label>
+            {batch && (
+              <div className="flex gap-3 mb-4 flex-wrap items-end">
+                {destination}
+                <button
+                  className="active"
+                  disabled={busy || !floor || !dep}
+                  onClick={() => input.current?.focus()}
+                >
+                  Ir al lector
+                </button>
+                {!deps.length && (
+                  <button onClick={() => navigate(3)}>
+                    Registrar dependencia
+                  </button>
+                )}
+              </div>
+            )}
             <form
               onSubmit={(ev) => {
                 ev.preventDefault();
@@ -407,6 +515,21 @@ function App() {
                 <h2>Placa {selected.placa}</h2>
                 <b>Ubicación actual · {locationText(selected)}</b>
               </div>
+              {page === 1 && (
+                <div className="text-amber-800 mt-2" role="status">
+                  {repeat && (
+                    <div>Esta placa ya se escaneó durante la sesión.</div>
+                  )}
+                  {located(selected) && !msg && (
+                    <div>
+                      Este equipo ya está ubicado.
+                      {!dirty && batch
+                        ? " El destino coincide. Puedes escanear el siguiente."
+                        : ""}
+                    </div>
+                  )}
+                </div>
+              )}
               <form
                 className="mt-4"
                 onSubmit={(ev) => {
@@ -414,41 +537,12 @@ function App() {
                   save(selected);
                 }}
               >
-                <label>
-                  Piso
-                  <select
-                    required
-                    disabled={busy}
-                    value={floor}
-                    onChange={(ev) => {
-                      clear();
-                      setFloor(ev.target.value);
-                    }}
-                  >
-                    <option value="">Seleccionar</option>
-                    {floors}
-                  </select>
-                </label>
-                <label className="flex-1">
-                  Dependencia
-                  <select
-                    required
-                    disabled={busy || !deps.length}
-                    value={dep}
-                    onChange={(ev) => {
-                      clear();
-                      setDep(ev.target.value);
-                    }}
-                  >
-                    <option value="">Seleccionar</option>
-                    {options}
-                  </select>
-                </label>
+                {!batch && destination}
                 <button
                   className="primary"
                   disabled={busy || !dirty || !floor || !dep}
                 >
-                  Guardar ubicación
+                  {batch ? "Confirmar ubicación" : "Guardar ubicación"}
                 </button>
                 <button
                   type="button"
@@ -484,7 +578,30 @@ function App() {
                 ))}
               </dl>
             </article>
+            <Historial
+              key={[selected.id, selected.piso, selected.dependencia].join("-")}
+              id={selected.id}
+            />
           </>
+        )}
+        {ready && page === 2 && !selected && (
+          <Archivos
+            busy={busy}
+            run={run}
+            columns={[...Object.keys(fields), "piso", "dependencia"]}
+            reload={async (count) => {
+              setMsg(
+                count === 1
+                  ? "1 equipo importado."
+                  : count + " equipos importados.",
+              );
+              setQuery("");
+              setLevel("");
+              setArea("");
+              setPending(false);
+              setItems(await api<Equipo[]>("/api/equipos/"));
+            }}
+          />
         )}
         {ready && page === 2 && !selected && (
           <article>
@@ -542,8 +659,10 @@ function App() {
                       <td>{locationText(e)}</td>
                       <td>
                         <button
+                          disabled={busy}
                           className="text-green-800 whitespace-nowrap"
                           onClick={() => {
+                            clear();
                             choose(e);
                             window.scrollTo(0, 0);
                           }}
@@ -629,4 +748,3 @@ function App() {
   );
 }
 createRoot(document.getElementById("root")!).render(<App />);
-

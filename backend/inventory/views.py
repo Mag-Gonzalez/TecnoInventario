@@ -1,3 +1,5 @@
+﻿from django.db import transaction
+from rest_framework.views import APIView
 from rest_framework import generics
 from rest_framework.response import Response
 from django.shortcuts import get_object_or_404
@@ -44,6 +46,7 @@ class EquipoUbicacionUpdateView(generics.UpdateAPIView):
         placa = self.kwargs[self.lookup_url_kwarg]
         return get_object_or_404(queryset, placa=placa)
 
+    @transaction.atomic
     def patch(self, request, *args, **kwargs):
         equipo = self.get_object()
         serializer = self.get_serializer(equipo, data=request.data, partial=True)
@@ -60,3 +63,9 @@ class DependenciaListCreateView(generics.ListCreateAPIView):
 class DependenciaDetailView(generics.RetrieveUpdateAPIView):
     queryset = Dependencia.objects.all()
     serializer_class = DependenciaSerializer
+
+
+class HistorialView(APIView):
+    def get(self, request, pk):
+        equipo = get_object_or_404(Equipo, pk=pk)
+        return Response(list(equipo.movimientos.values()))

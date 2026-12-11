@@ -1,6 +1,8 @@
-from django.urls import path
+﻿from django.urls import path
 
+from .archivos import ImportarView, ExportarView
 from .views import (
+    HistorialView,
     DependenciaDetailView,
     DependenciaListCreateView,
     EquipoBuscarPorPlacaView,
@@ -10,6 +12,9 @@ from .views import (
 )
 
 urlpatterns = [
+    path("equipos/<int:pk>/historial/", HistorialView.as_view()),
+    path("equipos/importar/", ImportarView.as_view()),
+    path("equipos/exportar/", ExportarView.as_view()),
     path("equipos/", EquipoListCreateView.as_view(), name="equipo-list-create"),
     path("equipos/<int:pk>/", EquipoDetailView.as_view(), name="equipo-detail"),
     path(
@@ -33,3 +38,4 @@ urlpatterns = [
         name="dependencia-detail",
     ),
 ]
+

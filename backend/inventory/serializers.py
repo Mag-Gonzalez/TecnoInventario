@@ -1,4 +1,4 @@
-from rest_framework import serializers
+﻿from rest_framework import serializers
 
 from .models import Dependencia, Equipo
 
@@ -9,7 +9,20 @@ class DependenciaSerializer(serializers.ModelSerializer):
         fields = ["id", "nombre"]
 
 
-class EquipoSerializer(serializers.ModelSerializer):
+class UbicacionMixin:
+    exige_ubicacion = False
+
+    def validate(self, attrs):
+        if self.exige_ubicacion or {"piso", "dependencia"}.intersection(attrs):
+            if not attrs.get("piso") or not attrs.get("dependencia"):
+                raise serializers.ValidationError("Selecciona piso y dependencia.")
+            if self.instance and "anterior" in self.initial_data:
+                actual = [self.instance.piso, self.instance.dependencia_id]
+                if self.initial_data["anterior"] != actual:
+                    raise serializers.ValidationError("La ubicación cambió. Consulta el equipo nuevamente.")
+        return attrs
+
+class EquipoSerializer(UbicacionMixin, serializers.ModelSerializer):
     dependencia_nombre = serializers.SerializerMethodField()
 
     class Meta:
@@ -38,20 +51,11 @@ class EquipoSerializer(serializers.ModelSerializer):
         return obj.dependencia.nombre if obj.dependencia else None
 
 
-class EquipoUbicacionSerializer(serializers.ModelSerializer):
+class EquipoUbicacionSerializer(UbicacionMixin, serializers.ModelSerializer):
+    exige_ubicacion = True
     class Meta:
         model = Equipo
         fields = ["id", "placa", "piso", "dependencia"]
         read_only_fields = ["id", "placa"]
 
-    def validate(self, attrs):
-        # Ensure at least one location field is provided on update.
-        if not attrs and not self.partial:
-            raise serializers.ValidationError(
-                "Debe proporcionar al menos piso o dependencia."
-            )
-        if self.partial and "piso" not in attrs and "dependencia" not in attrs:
-            raise serializers.ValidationError(
-                "Debe proporcionar al menos piso o dependencia."
-            )
-        return attrs
+

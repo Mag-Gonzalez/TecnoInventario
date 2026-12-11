@@ -1,4 +1,4 @@
-from django.db import models
+﻿from django.db import models, transaction
 
 
 class Dependencia(models.Model):
@@ -48,3 +48,31 @@ class Equipo(models.Model):
 
     def __str__(self) -> str:
         return f"{self.placa} - {self.descripcion}".strip(" -")
+
+    @transaction.atomic
+    def save(self, *args, **kwargs):
+        anterior = (Equipo.objects.select_for_update().select_related("dependencia")
+                    .filter(pk=self.pk).first() if self.pk else None)
+        super().save(*args, **kwargs)
+        if kwargs.get("update_fields") is not None:
+            self.refresh_from_db(fields=["piso", "dependencia"])
+        origen = (anterior.piso, anterior.dependencia_id) if anterior else (None, None)
+        if origen != (self.piso, self.dependencia_id):
+            Movimiento.objects.create(
+                equipo=self, piso_anterior=origen[0], piso_nuevo=self.piso,
+                dependencia_anterior=anterior.dependencia.nombre if origen[1] else "",
+                dependencia_nueva=self.dependencia.nombre if self.dependencia_id else "",
+            )
+
+
+class Movimiento(models.Model):
+    equipo = models.ForeignKey(Equipo, related_name="movimientos", on_delete=models.PROTECT)
+    fecha = models.DateTimeField(auto_now_add=True)
+    piso_anterior = models.IntegerField(null=True)
+    piso_nuevo = models.IntegerField(null=True)
+    # Conservar el nombre vigente al registrar el cambio.
+    dependencia_anterior = models.CharField(max_length=255, blank=True)
+    dependencia_nueva = models.CharField(max_length=255, blank=True)
+
+    class Meta:
+        ordering = ["-fecha", "-pk"]

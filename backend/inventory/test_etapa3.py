@@ -1,3 +1,5 @@
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 from io import BytesIO
 from unittest.mock import patch
 
@@ -58,7 +60,7 @@ class EtapaTresTests(APITestCase):
         return self.client.post(self.endpoint, data, format="multipart")
 
     def test_csv(self):
-        datos = b"placa;fecha_adquisicion;valor_ingreso;piso;dependencia\n0002;31/12/2025;12,31;6;Prueba"
+        datos = b"placa;fecha_adquisicion;valor_ingreso;piso;dependencia\n0002;31/12/2025;112,31;6;Prueba"
         token = self.subir(datos).json()["token"]
         self.assertTrue(token)
         self.assertEqual(Equipo.objects.count(), 1)
@@ -66,7 +68,7 @@ class EtapaTresTests(APITestCase):
         self.assertEqual(self.subir(datos, token).status_code, 201)
         self.assertEqual(self.subir(datos, token).status_code, 400)
         equipo = Equipo.objects.get(placa="0002")
-        self.assertEqual(str(equipo.valor_ingreso), "12.31")
+        self.assertEqual(str(equipo.valor_ingreso), "112.31")
         self.assertEqual(equipo.movimientos.count(), 1)
 
     def test_errores(self):
@@ -93,3 +95,20 @@ class EtapaTresTests(APITestCase):
         self.assertEqual(len(rows), 3)
         self.assertEqual(rows[1][3], "0002")
         self.assertEqual(rows[2][-2:], (6, "Prueba"))
+
+    def test_limites_de_adquisicion(self):
+        hoy = datetime.now(ZoneInfo("America/Bogota")).date()
+        manana = hoy + timedelta(days=1)
+        ruta = f"/api/equipos/{self.equipo.pk}/"
+        for campo, valor in [("valor_ingreso", "99.99"), ("fecha_adquisicion", manana.isoformat())]:
+            datos = {campo: valor}
+            for respuesta in (
+                self.client.post("/api/equipos/", {"placa": "NUEVA", **datos}),
+                self.client.patch(ruta, datos),
+            ):
+                self.assertEqual(respuesta.status_code, 400)
+                self.assertIn(campo, respuesta.data)
+            archivo = f"placa,{campo}\nNUEVA,{valor}".encode()
+            self.assertFalse(self.subir(archivo).json()["token"])
+        respuesta = self.client.patch(ruta, {"fecha_adquisicion": hoy.isoformat(), "valor_ingreso": "100"})
+        self.assertEqual(respuesta.status_code, 200)

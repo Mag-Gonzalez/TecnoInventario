@@ -1,3 +1,6 @@
+from datetime import datetime
+from zoneinfo import ZoneInfo
+
 from rest_framework import serializers
 
 from .models import Dependencia, Equipo
@@ -125,9 +128,14 @@ class EquipoSerializer(UbicacionMixin, serializers.ModelSerializer):
             )
         return value or None
 
+    def validate_fecha_adquisicion(self, value):
+        if value is not None and value > datetime.now(ZoneInfo("America/Bogota")).date():
+            raise serializers.ValidationError("La fecha de adquisición no puede ser posterior a hoy.")
+        return value
+
     def validate_valor_ingreso(self, value):
-        if value is not None and value < 0:
-            raise serializers.ValidationError("El valor no puede ser negativo.")
+        if value is not None and value < 100:
+            raise serializers.ValidationError("El valor de ingreso debe ser de al menos $100 COP.")
         return value
 
     def get_dependencia_nombre(self, obj):

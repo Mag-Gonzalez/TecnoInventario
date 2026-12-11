@@ -160,7 +160,7 @@ export function Archivos({ onDraft, busy, run, reload, columns }: Props) {
           <p>
             CSV UTF-8 con coma o punto y coma, o Excel (.xlsx, primera hoja).
             Máximo 5 MB y 5000 filas. Usa placas de texto, fechas AAAA-MM-DD o
-            DD/MM/AAAA y valores sin separador de miles. Si incluyes piso,
+            DD/MM/AAAA hasta hoy y valores desde $100 COP sin separador de miles. Si incluyes piso,
             indica también el nombre de una dependencia existente.
           </p>
           <details>

@@ -17,6 +17,9 @@ export function Editor({
   onChange?: () => void;
   mode: "editar" | "placa" | "interno";
 }) {
+  const hoy = new Date().toLocaleDateString("sv-SE", {
+    timeZone: "America/Bogota",
+  });
   const [piso, setPiso] = useState(String(initial.piso || ""));
   const [placa, setPlaca] = useState(initial.placa || "");
   return (
@@ -90,14 +93,17 @@ export function Editor({
                           ? "number"
                           : "text"
                     }
-                    step="0.01"
-                    min="0"
+                    step={k === "valor_ingreso" ? "0.01" : undefined}
+                    min={k === "valor_ingreso" ? 100 : undefined}
+                    max={k === "fecha_adquisicion" ? hoy : undefined}
                     maxLength={
                       ["regional", "centro", "modulo", "placa"].includes(k)
                         ? 100
                         : 255
                     }
                   />
+                  {k === "fecha_adquisicion" && <small>Hasta hoy, hora de Colombia.</small>}
+                  {k === "valor_ingreso" && <small>Mínimo $100 COP.</small>}
                 </label>
               ),
             )}

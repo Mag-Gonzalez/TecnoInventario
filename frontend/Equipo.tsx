@@ -1,4 +1,4 @@
-﻿import { useState } from "react";
+import { useState } from "react";
 import { fields, type Equipo, type Dep } from "./shared";
 export function Editor({
   initial,
@@ -7,18 +7,20 @@ export function Editor({
   cancel,
   busy,
   mode,
+  onChange,
 }: {
   initial: Partial<Equipo>;
   deps: Dep[];
   save: (data: object) => void;
   cancel: () => void;
   busy: boolean;
+  onChange?: () => void;
   mode: "editar" | "placa" | "interno";
 }) {
   const [piso, setPiso] = useState(String(initial.piso || ""));
   const [placa, setPlaca] = useState(initial.placa || "");
   return (
-    <article>
+    <article id="editor">
       <h2>
         {mode === "editar"
           ? "Editar información"
@@ -27,7 +29,8 @@ export function Editor({
             : "Nuevo equipo · código interno experimental"}
       </h2>
       <form
-        className="grid sm:grid-cols-2 lg:grid-cols-3 mt-4"
+        onChange={onChange}
+        className="block"
         onSubmit={(ev) => {
           ev.preventDefault();
           const data: Record<string, unknown> = Object.fromEntries(
@@ -39,51 +42,70 @@ export function Editor({
             delete data.piso;
             delete data.dependencia;
           }
-          if (
-            confirm(
-              mode === "editar"
-                ? "¿Guardar los cambios del equipo?"
-                : "¿Confirmas el ingreso del equipo y su ubicación indicada?",
-            )
-          )
+          if (mode !== "editar" || confirm("¿Guardar los cambios del equipo?"))
             save(data);
         }}
       >
-        {(Object.keys(fields) as (keyof typeof fields)[]).map((k) =>
-          mode === "interno" && k === "placa" ? null : (
-            <label key={k}>
-              {fields[k]}
-              <input
-                name={k}
-                defaultValue={initial[k] ?? ""}
-                required={
-                  (k === "descripcion" && !placa.trim()) ||
-                  (k === "placa" && mode === "placa")
-                }
-                readOnly={k === "placa" && mode === "placa"}
-                onChange={(ev) => {
-                  if (k === "placa") setPlaca(ev.target.value);
-                }}
-                type={
-                  k === "fecha_adquisicion"
-                    ? "date"
-                    : k === "valor_ingreso"
-                      ? "number"
-                      : "text"
-                }
-                step="0.01"
-                min="0"
-                maxLength={
-                  ["regional", "centro", "modulo", "placa"].includes(k)
-                    ? 100
-                    : 255
-                }
-              />
-            </label>
-          ),
-        )}
+        {Object.entries({
+          Identificación: ["placa", "serial"],
+          Características: [
+            "descripcion",
+            "descripcion_actual",
+            "marca",
+            "modelo",
+          ],
+          "Información institucional": [
+            "regional",
+            "centro",
+            "modulo",
+            "bodega",
+          ],
+          Adquisición: ["fecha_adquisicion", "valor_ingreso"],
+        }).map(([name, keys]) => (
+          <fieldset className="section" key={name}>
+            <legend>{name}</legend>
+            {name === "Identificación" && mode === "interno" && (
+              <p>El código interno se asignará al guardar.</p>
+            )}
+            {(keys as (keyof typeof fields)[]).map((k) =>
+              mode === "interno" && k === "placa" ? null : (
+                <label key={k}>
+                  {fields[k]}
+                  {k === "descripcion" && !placa.trim() ? " *" : ""}
+                  <input
+                    name={k}
+                    defaultValue={initial[k] ?? ""}
+                    required={
+                      (k === "descripcion" && !placa.trim()) ||
+                      (k === "placa" && mode === "placa")
+                    }
+                    readOnly={k === "placa" && mode === "placa"}
+                    onChange={(ev) => {
+                      if (k === "placa") setPlaca(ev.target.value);
+                    }}
+                    type={
+                      k === "fecha_adquisicion"
+                        ? "date"
+                        : k === "valor_ingreso"
+                          ? "number"
+                          : "text"
+                    }
+                    step="0.01"
+                    min="0"
+                    maxLength={
+                      ["regional", "centro", "modulo", "placa"].includes(k)
+                        ? 100
+                        : 255
+                    }
+                  />
+                </label>
+              ),
+            )}
+          </fieldset>
+        ))}
         {mode !== "editar" && (
-          <>
+          <fieldset className="section">
+            <legend>Ubicación opcional</legend>
             <label>
               Piso
               <select
@@ -117,11 +139,11 @@ export function Editor({
                   ))}
               </select>
             </label>
-          </>
+          </fieldset>
         )}
-        <div className="flex gap-2 flex-wrap col-span-full">
+        <div className="actions mt-4">
           <button disabled={busy} className="primary">
-            {mode === "editar" ? "Guardar cambios" : "Registrar equipo"}
+            {mode === "editar" ? "Guardar cambios" : "Revisar información"}
           </button>
           <button type="button" disabled={busy} onClick={cancel}>
             Cancelar

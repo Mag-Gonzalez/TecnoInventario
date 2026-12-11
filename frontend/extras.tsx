@@ -1,4 +1,4 @@
-﻿import { useState } from "react";
+import { useState, useEffect } from "react";
 
 type Movimiento = {
   id: number;
@@ -69,16 +69,21 @@ type Preview = {
   token: string | null;
 };
 type Props = {
+  onDraft: (active: boolean) => void;
   busy: boolean;
   run: (fn: () => Promise<void>) => Promise<void>;
   reload: (count: number) => Promise<void>;
   columns: string[];
 };
 
-export function Archivos({ busy, run, reload, columns }: Props) {
+export function Archivos({ onDraft, busy, run, reload, columns }: Props) {
   const [open, setOpen] = useState(false);
   const [file, setFile] = useState<File>();
   const [preview, setPreview] = useState<Preview>();
+  useEffect(() => {
+    onDraft(!!file);
+    return () => onDraft(false);
+  }, [file]);
   function reset() {
     setPreview(undefined);
     setFile(undefined);
@@ -138,7 +143,11 @@ export function Archivos({ busy, run, reload, columns }: Props) {
         <button
           disabled={busy}
           className="primary"
-          onClick={() => (open ? reset() : setOpen(true))}
+          onClick={() => {
+            if (!open) setOpen(true);
+            else if (!file || confirm("¿Descartar el archivo seleccionado?"))
+              reset();
+          }}
         >
           {open ? "Cerrar importación" : "Importar equipos"}
         </button>

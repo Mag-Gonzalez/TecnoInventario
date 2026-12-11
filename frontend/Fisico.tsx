@@ -51,6 +51,8 @@ function lugar(e: Partial<Ficha>) {
   return e.piso ? "Piso " + e.piso + " · " + e.nombre : "Sin ubicación";
 }
 type Props = {
+  id?: number;
+  setId: (v?: number) => void;
   items: Equipo[];
   deps: Dep[];
   busy: boolean;
@@ -61,6 +63,8 @@ type Props = {
   refresh: () => Promise<void>;
 };
 export function Fisico({
+  id,
+  setId,
   items,
   deps,
   busy,
@@ -70,7 +74,7 @@ export function Fisico({
   create,
   refresh,
 }: Props) {
-  const [id, setId] = useState<number>(),
+  const [only, setOnly] = useState(false),
     [code, setCode] = useState(""),
     [current, setCurrent] = useState<number>(),
     [status, setStatus] = useState("");
@@ -86,6 +90,7 @@ export function Fisico({
   useEffect(focus, [id]);
   function select(value?: number) {
     setId(value);
+    setOnly(false);
     setCode("");
     const session = list.find((x) => x.id === value);
     setCurrent(
@@ -105,7 +110,11 @@ export function Fisico({
     if (
       accion === "finalizar" &&
       !confirm(
-        "¿Finalizar y cerrar la jornada? Los pendientes quedan sin verificar.",
+        "¿Finalizar el inventario del piso " +
+          j?.piso +
+          "? Quedan " +
+          j?.pendientes.length +
+          " equipos pendientes de verificar. La jornada se cerrará sin marcarlos como perdidos.",
       )
     )
       return;
@@ -125,6 +134,10 @@ export function Fisico({
               : "ok",
           );
         update(r);
+        if (accion === "iniciar") {
+          setOnly(false);
+          window.scrollTo(0, 0);
+        }
         setId(r.id);
         setCurrent(r.lectura);
         setCode("");
@@ -161,7 +174,29 @@ export function Fisico({
               ultima = list.find((x) => x.piso === p && x.fin);
             return (
               <article key={p} className="space-y-4">
-                <h2>Piso {p}</h2>
+                <div className="flex justify-between items-center">
+                  <h2 className="text-2xl">Piso {p}</h2>
+                  <span
+                    className={"badge " + (abierta?.pausada ? "warning" : "")}
+                  >
+                    {abierta
+                      ? abierta.pausada
+                        ? "En pausa"
+                        : "Jornada activa"
+                      : "Disponible"}
+                  </span>
+                </div>
+                <div className="actions">
+                  {deps
+                    .filter((d) => d.piso === p && d.activa)
+                    .map((d) => (
+                      <span className="badge neutral" key={d.id}>
+                        {d.nombre} ·{" "}
+                        {activos.filter((e) => e.dependencia === d.id).length}
+                      </span>
+                    ))}
+                </div>
+                {abierta && <p>{resultado(abierta)}</p>}
                 <b className="text-xl">{activos.length} equipos</b>
                 <p>
                   {money(
@@ -217,15 +252,22 @@ export function Fisico({
         </div>
         <article>
           <h2>Jornadas anteriores</h2>
+          {!list.some((x) => x.fin) && (
+            <p>Aquí aparecerán los resultados cuando finalices una jornada.</p>
+          )}
           {list
             .filter((x) => x.fin)
             .map((x) => (
               <button
-                className="text-left"
+                className="historyRow"
                 key={x.id}
                 onClick={() => select(x.id)}
               >
-                Piso {x.piso} · {fecha(x.inicio)} · {resultado(x)}
+                <b>
+                  Piso {x.piso} · {fecha(x.inicio)}
+                </b>
+                <p>{resultado(x)}</p>
+                <span>Ver resultados →</span>
               </button>
             ))}
         </article>
@@ -269,13 +311,30 @@ export function Fisico({
               Math.round((Date.parse(j.fin) - Date.parse(j.inicio)) / 1000) +
               " s"}
         </p>
-        <b>
-          {pct}% · {resultado(j)}
-        </b>
-        <progress className="w-full accent-green-700" value={pct} max="100" />
+        <div className="stats">
+          {[
+            ["Esperados", j.esperados.length],
+            ["Verificados", j.verificados],
+            ["Pendientes", j.pendientes.length],
+            ["Adicionales", j.adicionales],
+            ["Inconsistencias", j.inconsistencias],
+          ].map(([k, n]) => (
+            <div key={k}>
+              <strong>{n}</strong>
+              {k}
+            </div>
+          ))}
+        </div>
+        <b>{pct}% del inventario esperado</b>
+        <progress
+          aria-label="Porcentaje verificado"
+          className="w-full accent-green-700"
+          value={pct}
+          max="100"
+        />
       </article>
       {!j.fin && !j.pausada && (
-        <article className="space-y-3">
+        <article className="space-y-3 scanPanel">
           <form
             onSubmit={(ev) => {
               ev.preventDefault();
@@ -298,6 +357,7 @@ export function Fisico({
             <label className="flex-1">
               Placa o código interno
               <input
+                autoComplete="off"
                 ref={input}
                 placeholder="Esperando lectura"
                 maxLength={100}
@@ -367,42 +427,59 @@ export function Fisico({
         </article>
       )}
       <article>
-        <h2>Lecturas · {j.lecturas.length}</h2>
-        {j.lecturas.map((x) => (
-          <div key={x.id} className="py-2 border-b border-gray-100">
-            <b>
-              {x.codigo} · {x.registrado.descripcion} ·{" "}
-              {x.confirmada
-                ? x.adicional
-                  ? "Adicional"
-                  : "Verificado"
-                : "Sin confirmar"}
-            </b>{" "}
-            {x.novedad} {x.corregida && "· Corregida"}
-            <p>
-              {fecha(x.fecha)} · {lugar(x.registrado)} → {lugar(x.observado)}
-            </p>
-            {!j.fin &&
-              !j.pausada &&
-              !x.confirmada &&
-              x.observado.dependencia === j.dependencia && (
-                <button
-                  disabled={busy}
-                  onClick={() => {
-                    setCurrent(x.id);
-                    setStatus("Lectura pendiente");
-                    setCode("");
-                    focus();
-                  }}
-                >
-                  Revisar lectura
-                </button>
-              )}
-          </div>
-        ))}
+        <div className="actions">
+          <h2>Lecturas recientes · {j.lecturas.length}</h2>
+          <button
+            aria-pressed={only}
+            className={only ? "active" : ""}
+            onClick={() => setOnly(!only)}
+          >
+            {only ? "Ver todas" : "Solo inconsistencias"} ({j.inconsistencias})
+          </button>
+        </div>
+        {!j.lecturas.length && (
+          <p>Escanea un equipo para comenzar la verificación.</p>
+        )}
+        {only && !j.inconsistencias && <p>Sin inconsistencias registradas.</p>}
+        {j.lecturas
+          .filter((x) => !only || x.novedad)
+          .map((x) => (
+            <div key={x.id} className="py-2 border-b border-gray-100">
+              <b>
+                {x.codigo} · {x.registrado.descripcion} ·{" "}
+                {x.confirmada
+                  ? x.adicional
+                    ? "Adicional"
+                    : "Verificado"
+                  : "Sin confirmar"}
+              </b>{" "}
+              {x.novedad && <span className="badge warning">{x.novedad}</span>}{" "}
+              {x.corregida && "· Corregida"}
+              <p>
+                {fecha(x.fecha)} · {lugar(x.registrado)} → {lugar(x.observado)}
+              </p>
+              {!j.fin &&
+                !j.pausada &&
+                !x.confirmada &&
+                x.observado.dependencia === j.dependencia && (
+                  <button
+                    disabled={busy}
+                    onClick={() => {
+                      setCurrent(x.id);
+                      setStatus("Lectura pendiente");
+                      setCode("");
+                      focus();
+                    }}
+                  >
+                    Revisar lectura
+                  </button>
+                )}
+            </div>
+          ))}
       </article>
       <article>
         <h2>Pendientes de verificar · {j.pendientes.length}</h2>
+        {!j.pendientes.length && <p>No hay equipos pendientes de verificar.</p>}
         {j.pendientes.map((e) => (
           <p key={e.id}>
             {e.placa || e.interno} · {e.descripcion} · {e.nombre}

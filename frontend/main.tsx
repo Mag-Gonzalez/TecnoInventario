@@ -1,3 +1,12 @@
+import {
+  Menu,
+  ArrowLeft,
+  Eye,
+  MapPinCheck,
+  Archive,
+  RotateCcw,
+  ChevronRight,
+} from "lucide-react";
 import { Reportes, Resumen } from "./Reportes";
 import { FileSpreadsheet } from "lucide-react";
 import { Historial as Eventos } from "./Historial";
@@ -121,12 +130,24 @@ function Home({ items, scan }: { items: Equipo[]; scan: () => void }) {
   );
 }
 function App() {
+  const [menu, setMenu] = useState(false),
+    [accepted, setAccepted] = useState(false),
+    [editingChanged, setEditingChanged] = useState(false);
+  const [session, setSession] = useState<number>(),
+    [unknown, setUnknown] = useState(""),
+    [index, setIndex] = useState(1);
+  const [activity, setActivity] = useState<
+    { code: string; label: string; time: string }[]
+  >([]);
+  const [panel, setPanel] = useState(false);
+  const intakeBack = useRef<(() => boolean) | null>(null);
   const [edit, setEdit] = useState(false),
     [status, setStatus] = useState("activos"),
     [dp, setDp] = useState("");
   const [jornadas, setJornadas] = useState<Jornada[]>([]);
   const [drafting, setDrafting] = useState(false);
   const [demo, setDemo] = useState(false);
+  const [intakeKey, setIntakeKey] = useState(0);
   const [start, setStart] = useState("");
   const [page, setPage] = useState(0),
     [items, setItems] = useState<Equipo[]>([]),
@@ -157,7 +178,7 @@ function App() {
         dep !== String(selected.dependencia ?? ""))) ||
     name !== (editing?.nombre ?? "") ||
     dp !== String(editing?.piso ?? "") ||
-    edit;
+    (edit && editingChanged);
   useEffect(() => {
     if (!dirty) return;
     const warn = (event: BeforeUnloadEvent) => {
@@ -199,6 +220,11 @@ function App() {
       setBusy(false);
       if (focus)
         requestAnimationFrame(() => {
+          if (
+            document.activeElement?.matches("select,textarea,input") &&
+            document.activeElement !== input.current
+          )
+            return;
           input.current?.focus();
           input.current?.select();
         });
@@ -228,9 +254,38 @@ function App() {
     setFloor(String(e?.piso ?? ""));
     setDep(String(e?.dependencia ?? ""));
   }
-  function navigate(i: number) {
-    if (busy || !discard()) return;
+  const context = {
+    page,
+    panel,
+    session,
+    selected: selected?.id,
+    query,
+    level,
+    area,
+    pending,
+    status,
+    index,
+    start,
+    unknown,
+    batch,
+    floor,
+    dep,
+    repeat,
+    scroll: window.scrollY,
+  };
+  const stack = useRef<(typeof context)[]>([]);
+  function navigate(i: number, restore?: typeof context, confirmed = false) {
+    if (busy || (!confirmed && !discard())) return;
+    if (!restore && page !== i && i !== 0)
+      stack.current.push({ ...context, scroll: window.scrollY });
+    if (!i) stack.current = [];
+    setAccepted(false);
+    setEditingChanged(false);
+    setMenu(false);
     clear();
+    setUnknown("");
+    setSession(undefined);
+    setPanel(false);
     choose();
     if (i !== 1) {
       setBatch(false);
@@ -244,11 +299,112 @@ function App() {
     setName("");
     setStart("");
     setPage(i);
-    window.scrollTo(0, 0);
-    if (i === 1) requestAnimationFrame(() => input.current?.focus());
+    if (restore) {
+      const r = restore;
+      const item = items.find((x) => x.id === r.selected);
+      setPanel(r.panel);
+      setSelected(item);
+      setSession(r.session);
+      setStart(r.start);
+      setUnknown(
+        items.some((x) => x.placa === r.unknown || x.interno === r.unknown)
+          ? ""
+          : r.unknown,
+      );
+      setRepeat(r.repeat);
+      setBatch(r.batch);
+      setFloor(r.batch ? r.floor : String(item?.piso ?? ""));
+      setDep(r.batch ? r.dep : String(item?.dependencia ?? ""));
+      setQuery(r.query);
+      setLevel(r.level);
+      setArea(r.area);
+      setStatus(r.status);
+      setPending(r.pending);
+      setIndex(r.index);
+    }
+    requestAnimationFrame(() => window.scrollTo(0, restore?.scroll || 0));
+    if (i === 1)
+      requestAnimationFrame(() =>
+        input.current?.focus({ preventScroll: true }),
+      );
+  }
+  const listScroll = useRef(0);
+  function back() {
+    if (busy) return;
+    if (page === 4 && intakeBack.current?.()) return;
+    if (page === 6 && session) {
+      setSession(undefined);
+      clear();
+      window.scrollTo(0, 0);
+      return;
+    }
+    if (page === 2 && edit) {
+      if (discard()) {
+        choose(selected);
+        setEdit(false);
+        clear();
+        window.scrollTo(0, 0);
+      }
+      return;
+    }
+    if (page === 2 && selected && !panel) {
+      if (discard()) {
+        choose();
+        clear();
+        requestAnimationFrame(() => window.scrollTo(0, listScroll.current));
+      }
+      return;
+    }
+    if (!discard()) return;
+    const prev = stack.current.pop();
+    navigate(prev?.page || 0, prev, true);
+  }
+  function detail(e: Equipo, action = "Consultar") {
+    if (busy || (page === 2 && !discard())) return;
+    if (page !== 2) {
+      if (dirty && !discard()) return;
+      navigate(2, undefined, true);
+      setPanel(true);
+      const origin = stack.current.at(-1);
+      if (page === 4 && origin) origin.start = e.placa || e.interno;
+    }
+    listScroll.current = window.scrollY;
+    clear();
+    choose(e);
+    setEditingChanged(false);
+    setEdit(action === "Editar");
+    if (batch) {
+      setFloor(String(e.piso ?? ""));
+      setDep(String(e.dependencia ?? ""));
+    }
+    requestAnimationFrame(() => {
+      if (action === "Consultar") window.scrollTo(0, 0);
+      else
+        document
+          .getElementById(
+            action === "Editar"
+              ? "editor"
+              : action === "Etiqueta"
+                ? "labels"
+                : "move",
+          )
+          ?.scrollIntoView({ block: "start" });
+    });
+  }
+  function log(label: string) {
+    setActivity((prev) =>
+      [
+        {
+          code: code.trim(),
+          time: new Date().toLocaleTimeString("es-CO"),
+          label,
+        },
+        ...prev,
+      ].slice(0, 8),
+    );
   }
   function search() {
-    if (!code.trim() || !discard()) return;
+    if (!code.trim() || busy || !discard()) return;
     if ([".", ".."].includes(code.trim()) || code.includes("/")) {
       beep("error");
       setError("Código inválido.");
@@ -261,7 +417,30 @@ function App() {
     }
     void run(async () => {
       choose();
-      const e = await api<Equipo>(url(code.trim()));
+      setUnknown("");
+      const response = await fetch(url(code.trim())).catch((err) => {
+        log("Sin conexión");
+        throw err;
+      });
+      if (response.status === 404) {
+        setUnknown(code.trim());
+        log("Sin registro");
+        beep("warn");
+        setCode("");
+        return;
+      }
+      if (!response.ok) {
+        log("Error");
+        throw Error("No se pudo consultar el código. Intenta nuevamente.");
+      }
+      const e: Equipo = await response.json();
+      log(
+        (!e.activo
+          ? "Baja · "
+          : seen.current.has(e.interno)
+            ? "Repetido · "
+            : "") + (e.descripcion || e.interno),
+      );
       beep(
         !e.activo || located(e) || seen.current.has(e.interno) ? "warn" : "ok",
       );
@@ -269,11 +448,10 @@ function App() {
       seen.current.add(e.interno);
       choose(e);
       setCode("");
-      if (e.activo && !located(e)) setMsg("Equipo encontrado · " + e.interno);
     }, true);
   }
   function save(e: Equipo) {
-    if (lock.current || !floor || !dep || !dirty) return;
+    if (lock.current || !floor || !dep || !dirty || edit) return;
     const target = deps.find((d) => String(d.id) === dep);
     if (
       !target ||
@@ -347,6 +525,7 @@ function App() {
       choose(updated);
       setEdit(false);
       setMsg("Cambios guardados.");
+      window.scrollTo(0, 0);
     });
   }
   const filtered = items.filter(
@@ -364,6 +543,20 @@ function App() {
         e.descripcion_actual,
       ].some((v) => v?.toLowerCase().includes(query.trim().toLowerCase())),
   );
+  function turn(n: number) {
+    setIndex(n);
+    document.querySelector(".inventory")?.scrollIntoView({ block: "start" });
+  }
+  const totalPages = Math.max(1, Math.ceil(filtered.length / 15));
+  const currentPage = Math.min(index, totalPages);
+  function resetFilters() {
+    setStatus("activos");
+    setArea("");
+    setLevel("");
+    setQuery("");
+    setPending(false);
+    setIndex(1);
+  }
   const options = deps.map((d) => (
     <option key={d.id} value={d.id}>
       {d.nombre}
@@ -422,8 +615,17 @@ function App() {
             <b className="text-lg">TecnoInventario</b>
             <p className="text-xs">Tecnoparque SENA</p>
           </div>
+          <button
+            className="menuBtn ml-auto"
+            aria-expanded={menu}
+            aria-controls="nav"
+            onClick={() => setMenu(!menu)}
+          >
+            <Menu size={19} />
+            Menú
+          </button>
         </div>
-        <nav className="grid grid-cols-2 md:grid-cols-1 gap-2">
+        <nav className={"sidebar " + (menu ? "expanded" : "")} id="nav">
           {[0, 4, 2, 1, 6, 3, 5, 7, 8].map((i) => {
             const title = pages[i];
             const Icon = [
@@ -438,15 +640,40 @@ function App() {
               FileSpreadsheet,
             ][i];
             return (
-              <button
-                key={title}
-                disabled={busy}
-                className={page === i ? "active" : ""}
-                onClick={() => navigate(i)}
-              >
-                <Icon size={19} />
-                {title}
-              </button>
+              <div key={title}>
+                {[0, 4, 6, 7].includes(i) && (
+                  <div className="category">
+                    {i === 0
+                      ? "General"
+                      : i === 4
+                        ? "Equipos"
+                        : i === 6
+                          ? "Control físico"
+                          : "Seguimiento"}
+                  </div>
+                )}
+                <button
+                  aria-current={page === i ? "page" : undefined}
+                  key={title}
+                  disabled={busy}
+                  className={page === i ? "active" : ""}
+                  onClick={() => {
+                    if (page === i && page === 4) {
+                      if (discard()) {
+                        setMenu(false);
+                        setStart("");
+                        setAccepted(false);
+                        setDrafting(false);
+                        setIntakeKey((k) => k + 1);
+                        clear();
+                      }
+                    } else navigate(i);
+                  }}
+                >
+                  <Icon size={19} />
+                  {title}
+                </button>
+              </div>
             );
           })}
         </nav>
@@ -461,7 +688,7 @@ function App() {
       </aside>
       <main className="flex-1 min-w-0 p-4 lg:p-10 space-y-5 max-w-7xl mx-auto">
         {demo && (
-          <div className="flex flex-wrap justify-between items-center p-3 bg-amber-100 text-amber-950 rounded-lg">
+          <div className="demo">
             <b>DEMOSTRACIÓN · Datos de prueba</b>
             <button
               disabled={busy}
@@ -482,6 +709,48 @@ function App() {
             >
               Restablecer demo
             </button>
+          </div>
+        )}
+        {page !== 0 && (
+          <div className="crumb">
+            <button disabled={busy} onClick={back}>
+              <ArrowLeft size={16} />
+              Volver
+            </button>
+            <nav aria-label="Ruta">
+              <button disabled={busy} onClick={() => navigate(0)}>
+                Inicio
+              </button>
+              <ChevronRight size={14} />
+              <button
+                disabled={busy}
+                onClick={() => {
+                  if (page === 6) {
+                    clear();
+                    setSession(undefined);
+                  } else if (page === 4) {
+                    if (discard()) {
+                      setIntakeKey((k) => k + 1);
+                      setStart("");
+                      setAccepted(false);
+                      clear();
+                    }
+                  } else navigate(page);
+                }}
+              >
+                {pages[page]}
+              </button>
+              {page === 2 && selected && (
+                <>
+                  {" "}
+                  / {selected.placa || selected.interno}
+                  {edit ? " / Edición" : ""}
+                </>
+              )}
+              {page === 6 && session && (
+                <> / Piso {jornadas.find((j) => j.id === session)?.piso}</>
+              )}
+            </nav>
           </div>
         )}
         <header>
@@ -506,6 +775,8 @@ function App() {
         {page === 7 && <Eventos />}
         {ready && page === 6 && (
           <Fisico
+            id={session}
+            setId={setSession}
             list={jornadas}
             update={(j) =>
               setJornadas([j, ...jornadas.filter((x) => x.id !== j.id)])
@@ -523,21 +794,55 @@ function App() {
         )}
         {page === 4 && (
           <Ingreso
+            key={intakeKey}
+            accepted={accepted}
+            back={intakeBack}
+            exit={back}
+            clear={clear}
             onDraft={setDrafting}
             deps={deps}
             busy={busy}
             run={run}
             start={start}
             created={(e) => setItems([e, ...items])}
-            open={(e) => {
-              navigate(2);
-              choose(e);
-            }}
+            open={(e) => detail(e)}
           />
         )}
-        {page === 5 && <Labels items={items} />}
+        {page === 5 && <Labels items={items} deps={deps} />}
         {page === 1 && (
-          <article>
+          <article className="scanPanel">
+            <div className="actions mb-4">
+              <span
+                className={
+                  "reader " +
+                  (error
+                    ? "failed"
+                    : unknown || (selected && (!selected.activo || repeat))
+                      ? "warning"
+                      : selected
+                        ? "success"
+                        : "")
+                }
+              >
+                <ScanBarcode size={42} />
+              </span>
+              <div aria-live="polite">
+                <h2>
+                  {busy
+                    ? "Procesando lectura…"
+                    : error
+                      ? "Error de lectura"
+                      : unknown
+                        ? "Código sin registro"
+                        : selected
+                          ? repeat || !selected.activo
+                            ? "Revisa la lectura"
+                            : "Equipo encontrado"
+                          : "Esperando lectura"}
+                </h2>
+                <p>Escanea con el lector o escribe el código y pulsa Enter.</p>
+              </div>
+            </div>
             <label className="flex gap-2 items-center mb-4">
               <input
                 type="checkbox"
@@ -634,12 +939,47 @@ function App() {
             <Resumen items={items} deps={deps} list={jornadas} go={navigate} />
           </>
         )}
-        {page === 1 && !selected && !error && !busy && (
-          <article className="text-center py-14">
-            <ScanBarcode size={54} className="mx-auto text-green-700 mb-4" />
-            <h2>Listo para escanear</h2>
-            <p>Aquí aparecerán los datos del equipo.</p>
+        {page === 1 && unknown && !busy && (
+          <article className="space-y-3">
+            <span className="badge warning">{unknown}</span>
+            <h2>
+              No encontramos este equipo en el inventario. ¿Deseas registrarlo
+              como un nuevo activo?
+            </h2>
+            <div className="actions">
+              <button
+                className="primary"
+                onClick={() => {
+                  navigate(4);
+                  setAccepted(true);
+                  setStart(unknown);
+                }}
+              >
+                Registrar nuevo equipo
+              </button>
+              <button
+                onClick={() => {
+                  setUnknown("");
+                  input.current?.focus();
+                }}
+              >
+                Escanear otro código
+              </button>
+              <button onClick={back}>Cancelar</button>
+            </div>
           </article>
+        )}
+        {page === 1 && activity.length > 0 && (
+          <details className="activity" open={!selected}>
+            <summary>Actividad reciente · {activity.length}</summary>
+            {activity.map((a, i) => (
+              <div key={i}>
+                <time>{a.time}</time>
+                <b>{a.code}</b>
+                <span>{a.label}</span>
+              </div>
+            ))}
+          </details>
         )}
         {selected && (
           <>
@@ -668,7 +1008,36 @@ function App() {
                   )}
                 </div>
               )}
+              {page === 1 && (
+                <>
+                  <h2 className="mt-3">
+                    {selected.descripcion} · {selected.modelo}
+                  </h2>
+                  <div className="actions">
+                    <button
+                      className="active"
+                      disabled={busy}
+                      onClick={() => detail(selected)}
+                    >
+                      Consultar registro
+                    </button>
+                    {!batch && selected.activo && (
+                      <button
+                        onClick={() =>
+                          document
+                            .querySelector<HTMLSelectElement>("#move select")
+                            ?.focus()
+                        }
+                      >
+                        Editar ubicación
+                      </button>
+                    )}
+                  </div>
+                </>
+              )}
               <form
+                id="move"
+                hidden={edit}
                 className="mt-4"
                 onSubmit={(ev) => {
                   ev.preventDefault();
@@ -687,9 +1056,13 @@ function App() {
                 <button
                   type="button"
                   disabled={busy}
-                  onClick={() => navigate(page)}
+                  onClick={() => (page === 1 ? navigate(1) : back())}
                 >
-                  {page === 1 ? "Siguiente equipo" : "Volver a la tabla"}
+                  {page === 1
+                    ? "Siguiente equipo"
+                    : panel
+                      ? "Volver a la consulta"
+                      : "Volver a la tabla"}
                 </button>
               </form>
               {!deps.length && (
@@ -717,7 +1090,11 @@ function App() {
                     onClick={() => {
                       if (discard()) {
                         choose(selected);
+                        setEditingChanged(false);
                         setEdit(true);
+                        requestAnimationFrame(() =>
+                          document.getElementById("editor")?.scrollIntoView(),
+                        );
                       }
                     }}
                   >
@@ -759,15 +1136,18 @@ function App() {
             {edit && (
               <Editor
                 mode="editar"
+                onChange={() => setEditingChanged(true)}
                 initial={selected}
                 deps={deps}
                 busy={busy}
                 save={(data) => changeEquipment(selected, data)}
-                cancel={() => setEdit(false)}
+                cancel={back}
               />
             )}
-            <Labels single items={[selected]} />
-            <Eventos key={JSON.stringify(selected)} id={selected.id} />
+            {page === 2 && <Labels single items={[selected]} />}
+            {page === 2 && (
+              <Eventos key={JSON.stringify(selected)} id={selected.id} />
+            )}
             <Historial
               key={[selected.id, selected.piso, selected.dependencia].join("-")}
               id={selected.id}
@@ -775,32 +1155,39 @@ function App() {
           </>
         )}
         {ready && page === 2 && !selected && (
-          <Archivos
-            busy={busy}
-            run={run}
-            columns={[...Object.keys(fields), "piso", "dependencia"]}
-            reload={async (count) => {
-              setMsg(
-                count === 1
-                  ? "1 equipo importado."
-                  : count + " equipos importados.",
-              );
-              setQuery("");
-              setLevel("");
-              setArea("");
-              setPending(false);
-              setItems(await api<Equipo[]>("/api/equipos/"));
-            }}
-          />
+          <div className="actions tools">
+            <button className="primary" onClick={() => navigate(4)}>
+              <PlusCircle size={17} />
+              Nuevo equipo
+            </button>
+            <Archivos
+              onDraft={setDrafting}
+              busy={busy}
+              run={run}
+              columns={[...Object.keys(fields), "piso", "dependencia"]}
+              reload={async (count) => {
+                setMsg(
+                  count === 1
+                    ? "1 equipo importado."
+                    : count + " equipos importados.",
+                );
+                setQuery("");
+                setLevel("");
+                setArea("");
+                setPending(false);
+                setItems(await api<Equipo[]>("/api/equipos/"));
+              }}
+            />
+          </div>
         )}
         {ready && page === 2 && !selected && (
-          <article>
-            <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end">
+          <article className="inventory">
+            <div className="filters" onChange={() => setIndex(1)}>
               <label>
                 Buscar
                 <input
-                  placeholder="Código, descripción, marca o modelo"
                   value={query}
+                  placeholder="Placa, interno, descripción, marca o modelo"
                   onChange={(e) => setQuery(e.target.value)}
                 />
               </label>
@@ -808,7 +1195,10 @@ function App() {
                 Piso
                 <select
                   value={level}
-                  onChange={(e) => setLevel(e.target.value)}
+                  onChange={(e) => {
+                    setLevel(e.target.value);
+                    setArea("");
+                  }}
                 >
                   <option value="">Todos</option>
                   {floors}
@@ -818,69 +1208,175 @@ function App() {
                 Dependencia
                 <select value={area} onChange={(e) => setArea(e.target.value)}>
                   <option value="">Todas</option>
-                  {options}
+                  {options.filter(
+                    (_, i) => !level || String(deps[i].piso) === level,
+                  )}
                 </select>
               </label>
-              <label className="flex gap-2 py-3">
+              <label>
+                Estado
+                <select
+                  value={status}
+                  onChange={(e) => setStatus(e.target.value)}
+                >
+                  <option value="activos">Activos</option>
+                  <option value="bajas">Inactivos</option>
+                  <option value="todos">Todos</option>
+                </select>
+              </label>
+            </div>
+            <div className="actions my-2">
+              <b className="mr-auto">{filtered.length} equipos</b>
+              <label className="flex gap-2 items-center">
                 <input
                   type="checkbox"
                   checked={pending}
-                  onChange={(e) => setPending(e.target.checked)}
+                  onChange={(e) => {
+                    setIndex(1);
+                    setPending(e.target.checked);
+                  }}
                 />
-                Solo pendientes
+                Sin ubicación
               </label>
+              <button onClick={resetFilters}>Limpiar filtros</button>
             </div>
-            <label className="block mt-3 max-w-xs">
-              Estado
-              <select
-                value={status}
-                onChange={(e) => setStatus(e.target.value)}
-              >
-                <option value="activos">Activos</option>
-                <option value="bajas">Dados de baja</option>
-                <option value="todos">Todos</option>
-              </select>
-            </label>
-            <p className="my-4">{filtered.length} equipos</p>
-            <div className="overflow-x-auto">
+            {!filtered.length ? (
+              <div className="text-center py-6">
+                <Boxes className="mx-auto text-green-700" />
+                <h2>Sin resultados</h2>
+                <p>
+                  Prueba con otro identificador o limpia los filtros para volver
+                  al inventario.
+                </p>
+              </div>
+            ) : (
               <table className="w-full text-left">
                 <thead>
                   <tr>
-                    <th>Placa</th>
-                    <th>Descripción</th>
-                    <th>Ubicación</th>
-                    <th>Acción</th>
+                    {[
+                      "Placa / interno",
+                      "Descripción / modelo",
+                      "Ubicación",
+                      "Estado",
+                      "Acciones",
+                    ].map((t) => (
+                      <th key={t}>{t}</th>
+                    ))}
                   </tr>
                 </thead>
                 <tbody>
-                  {filtered.map((e) => (
-                    <tr key={e.id}>
-                      <td>
-                        {e.placa || "Sin placa"}
-                        <p>
-                          {e.interno} {!e.activo && "· Baja"}
-                        </p>
-                      </td>
-                      <td>{e.descripcion || "—"}</td>
-                      <td>{locationText(e)}</td>
-                      <td>
-                        <button
-                          disabled={busy}
-                          className="text-green-800 whitespace-nowrap"
-                          onClick={() => {
-                            clear();
-                            choose(e);
-                            window.scrollTo(0, 0);
-                          }}
-                        >
-                          Ver y editar
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
+                  {filtered
+                    .slice((currentPage - 1) * 15, currentPage * 15)
+                    .map((e) => (
+                      <tr key={e.id}>
+                        <td>
+                          <button
+                            className="link"
+                            disabled={busy}
+                            onClick={() => detail(e)}
+                          >
+                            {e.placa || "Sin placa"}
+                          </button>
+                          <p>{e.interno}</p>
+                        </td>
+                        <td>
+                          <b>{e.descripcion || "—"}</b>
+                          <p>{e.modelo || "Sin modelo"}</p>
+                        </td>
+                        <td>
+                          {located(e) ? (
+                            locationText(e)
+                          ) : (
+                            <span className="badge warning">Sin ubicación</span>
+                          )}
+                        </td>
+                        <td>
+                          <span
+                            className={"badge " + (!e.activo ? "neutral" : "")}
+                          >
+                            {e.activo ? "Activo" : "Inactivo"}
+                          </span>
+                        </td>
+                        <td>
+                          <div className="rowActions">
+                            {[
+                              "Consultar",
+                              "Editar",
+                              "Trasladar",
+                              "Etiqueta",
+                              e.activo ? "Dar de baja" : "Restaurar",
+                            ].map((action, i) => {
+                              const Icon = [
+                                Eye,
+                                Pencil,
+                                MapPinCheck,
+                                Barcode,
+                                e.activo ? Archive : RotateCcw,
+                              ][i];
+                              return (
+                                <button
+                                  disabled={busy || (i === 2 && !e.activo)}
+                                  key={action}
+                                  title={action}
+                                  aria-label={
+                                    action + " " + (e.placa || e.interno)
+                                  }
+                                  onClick={() => {
+                                    if (i !== 4) detail(e, action);
+                                    else if (
+                                      confirm(
+                                        "¿" + action + " " + e.interno + "?",
+                                      )
+                                    )
+                                      void run(async () => {
+                                        const saved = await api<Equipo>(
+                                          "/api/equipos/" + e.id + "/",
+                                          "PATCH",
+                                          { activo: !e.activo },
+                                        );
+                                        setItems(
+                                          items.map((x) =>
+                                            x.id === e.id ? saved : x,
+                                          ),
+                                        );
+                                        setMsg(
+                                          e.interno +
+                                            (saved.activo
+                                              ? " restaurado."
+                                              : " dado de baja."),
+                                        );
+                                      });
+                                  }}
+                                >
+                                  <Icon size={17} />
+                                  <span className="md:hidden">{action}</span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
                 </tbody>
               </table>
-            </div>
+            )}
+            {totalPages > 1 && (
+              <div className="actions justify-end mt-3">
+                <button
+                  disabled={currentPage === 1}
+                  onClick={() => turn(currentPage - 1)}
+                >
+                  Anterior
+                </button>
+                {currentPage} de {totalPages}
+                <button
+                  disabled={currentPage === totalPages}
+                  onClick={() => turn(currentPage + 1)}
+                >
+                  Siguiente
+                </button>
+              </div>
+            )}
           </article>
         )}
         {ready && page === 3 && (
@@ -943,6 +1439,8 @@ function App() {
                   <button
                     onClick={() => {
                       if (!discard()) return;
+                      navigate(2, undefined, true);
+                      setIndex(1);
                       setArea(String(d.id));
                       setStatus("todos");
                       setLevel("");

@@ -45,7 +45,13 @@ export async function createApp() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {logger: ['error', 'warn']});
   app.setGlobalPrefix('api');
   app.useGlobalFilters(new ApiErrors());
-  if (app.get(Database).settings.demo) app.useStaticAssets(resolve(__dirname, '../../../frontend/dist'));
+  if (app.get(Database).settings.demo) {
+    const distDir = resolve(__dirname, '../../../frontend/dist');
+    app.useStaticAssets(distDir);
+    app.getHttpAdapter().getInstance().get(/^(?!\/api(?:\/|$)).*/, (_req: unknown, res: Response) => {
+      res.sendFile(resolve(distDir, 'index.html'));
+    });
+  }
   return app;
 }
 

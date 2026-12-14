@@ -297,8 +297,18 @@ export function Ingreso({
       beep("ok");
       created(e);
       setLast(e);
-      const { placa, serial, id, interno, ingreso, activo, ...rest } = e;
-      setCommon(repeat ? rest : {});
+      setCommon(
+        repeat
+          ? {
+              regional: e.regional,
+              centro: e.centro,
+              modulo: e.modulo,
+              bodega: e.bodega,
+              piso: e.piso,
+              dependencia: e.dependencia,
+            }
+          : {},
+      );
       reset();
     });
   }
@@ -548,7 +558,7 @@ export function Ingreso({
                       readOnly={busy}
                       value={code}
                       onChange={(e) => setCode(e.target.value)}
-                      placeholder="Escanear o escribir la placa"
+                      placeholder="Ingresa o escanea la placa"
                       onKeyDown={event => readerKey(event, () => lookup())}
                     />
                   </label>

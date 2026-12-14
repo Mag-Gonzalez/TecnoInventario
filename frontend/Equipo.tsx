@@ -1,5 +1,21 @@
 import { useState } from "react";
 import { fields, type Equipo, type Dep } from "./shared";
+
+const placeholders: Record<keyof typeof fields, string> = {
+  placa: "Ingresa o escanea la placa",
+  serial: "Ingresa el número de serie",
+  descripcion: "Ej. Computador portátil",
+  descripcion_actual: "Ej. Portátil 14 pulgadas, 16 GB RAM, SSD 512 GB, con cargador",
+  marca: "Ej. Lenovo",
+  modelo: "Ej. ThinkPad E14",
+  regional: "Ej. 5",
+  centro: "Ej. 940210",
+  modulo: "Ej. INVE",
+  bodega: "Ej. CTRO DE SERV Y GEST EMPRESAR -ANTIOQUIA",
+  fecha_adquisicion: "",
+  valor_ingreso: "100000",
+};
+
 export function Editor({
   initial,
   deps,
@@ -20,18 +36,21 @@ export function Editor({
   const hoy = new Date().toLocaleDateString("sv-SE", {
     timeZone: "America/Bogota",
   });
-  const [piso, setPiso] = useState(String(initial.piso || ""));
-  const [placa, setPlaca] = useState(initial.placa || "");
+  const [piso, setPiso] = useState(String(initial.piso ?? ""));
+  const [placa, setPlaca] = useState(initial.placa ?? "");
+  const isEdit = mode === "editar";
+
   return (
     <article id="editor">
       <h2>
-        {mode === "editar"
+        {isEdit
           ? "Editar información"
           : mode === "placa"
             ? "Nueva placa institucional"
             : "Nuevo equipo · código interno experimental"}
       </h2>
       <form
+        key={isEdit ? `edit-${initial.id}` : `new-${mode}-${initial.placa ?? ""}`}
         onChange={onChange}
         className="block"
         onSubmit={(ev) => {
@@ -39,15 +58,17 @@ export function Editor({
           const data: Record<string, unknown> = Object.fromEntries(
             new FormData(ev.currentTarget),
           );
-          for (const k of ["placa", "fecha_adquisicion", "valor_ingreso"])
+          for (const k of ["placa", "fecha_adquisicion", "valor_ingreso"]) {
             if (!data[k]) data[k] = null;
+          }
           if (piso && !data.dependencia) data.dependencia = null;
           if (!piso) {
             delete data.piso;
             delete data.dependencia;
           }
-          if (mode !== "editar" || confirm("¿Guardar los cambios del equipo?"))
+          if (!isEdit || confirm("¿Guardar los cambios del equipo?")) {
             save(data);
+          }
         }}
       >
         {Object.entries({
@@ -79,6 +100,7 @@ export function Editor({
                   <input
                     name={k}
                     defaultValue={initial[k] ?? ""}
+                    placeholder={placeholders[k]}
                     required={
                       (k === "descripcion" && !placa.trim()) ||
                       (k === "placa" && mode === "placa")
@@ -95,22 +117,28 @@ export function Editor({
                           : "text"
                     }
                     step={k === "valor_ingreso" ? "0.01" : undefined}
-                    min={k === "valor_ingreso" ? 100 : undefined}
+                    min={k === "valor_ingreso" ? 0 : undefined}
                     max={k === "fecha_adquisicion" ? hoy : undefined}
                     maxLength={
                       ["regional", "centro", "modulo", "placa"].includes(k)
                         ? 100
-                        : k === "descripcion_actual" ? 1000 : 255
+                        : k === "descripcion_actual"
+                          ? 1000
+                          : 255
                     }
                   />
-                  {k === "fecha_adquisicion" && <small>Hasta hoy, hora de Colombia.</small>}
-                  {k === "valor_ingreso" && <small>Mínimo $100 COP.</small>}
+                  {k === "fecha_adquisicion" && (
+                    <small className="text-slate-500">Hasta hoy, hora de Colombia.</small>
+                  )}
+                  {k === "valor_ingreso" && (
+                    <small className="text-slate-500">Valor en COP sin puntos de miles.</small>
+                  )}
                 </label>
               ),
             )}
           </fieldset>
         ))}
-        {mode !== "editar" && (
+        {!isEdit && (
           <fieldset className="section">
             <legend>Ubicación opcional</legend>
             <label>
@@ -132,7 +160,7 @@ export function Editor({
                 key={piso}
                 disabled={!piso}
                 defaultValue={
-                  initial.piso === Number(piso) ? initial.dependencia || "" : ""
+                  initial.piso === Number(piso) ? (initial.dependencia ?? "") : ""
                 }
               >
                 <option value="">Sin dependencia</option>
@@ -149,7 +177,7 @@ export function Editor({
         )}
         <div className="actions mt-4">
           <button disabled={busy} className="primary">
-            {mode === "editar" ? "Guardar cambios" : "Revisar información"}
+            {isEdit ? "Guardar cambios" : "Revisar información"}
           </button>
           <button type="button" disabled={busy} onClick={cancel}>
             Cancelar

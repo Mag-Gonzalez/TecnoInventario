@@ -7,20 +7,6 @@ import {
   Archive,
   RotateCcw,
   ChevronRight,
-} from "lucide-react";
-import { Reportes, Resumen } from "./Reportes";
-import { FileSpreadsheet } from "lucide-react";
-import { Historial as Eventos } from "./Historial";
-import { beep, sonido } from "./shared";
-import { History } from "lucide-react";
-import { Fisico, type Jornada } from "./Fisico";
-import { ClipboardCheck } from "lucide-react";
-import { Ingreso, Labels } from "./Ingreso";
-import { PlusCircle, Barcode } from "lucide-react";
-import { Archivos, Historial } from "./extras";
-import { useEffect, useRef, useState } from "react";
-import { createRoot } from "react-dom/client";
-import {
   Boxes,
   LayoutDashboard,
   ScanBarcode,
@@ -31,9 +17,17 @@ import {
   Wallet,
   ArrowRight,
   Pencil,
+  FileSpreadsheet,
+  History,
+  ClipboardCheck,
+  PlusCircle,
+  Barcode,
 } from "lucide-react";
-import "./style.css";
-
+import { Reportes, Resumen } from "./Reportes";
+import { Historial as Eventos } from "./Historial";
+import { Fisico, type Jornada } from "./Fisico";
+import { Ingreso, Labels } from "./Ingreso";
+import { Archivos, Historial } from "./extras";
 import { Editor } from "./Equipo";
 import {
   fields,
@@ -45,7 +39,51 @@ import {
   locationText,
   url,
   api,
+  beep,
+  sonido,
 } from "./shared";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { createRoot } from "react-dom/client";
+import {
+  BrowserRouter,
+  useLocation,
+  useNavigate,
+  useSearchParams,
+} from "react-router-dom";
+import "./style.css";
+
+const pagePaths = [
+  "/",
+  "/escaner",
+  "/equipos",
+  "/dependencias",
+  "/ingreso",
+  "/etiquetas",
+  "/inventario-fisico",
+  "/historial",
+  "/reportes",
+] as const;
+
+function parseRoute(pathname: string) {
+  const clean = pathname.replace(/\/+$/, "") || "/";
+  if (clean === "/") return { page: 0 as const };
+  if (clean === "/escaner") return { page: 1 as const };
+  if (clean === "/equipos") return { page: 2 as const };
+  const editMatch = /^\/equipos\/(\d+)\/editar$/.exec(clean);
+  if (editMatch) return { page: 2 as const, assetId: Number(editMatch[1]), isEdit: true };
+  const assetMatch = /^\/equipos\/(\d+)$/.exec(clean);
+  if (assetMatch) return { page: 2 as const, assetId: Number(assetMatch[1]), isEdit: false };
+  if (clean === "/dependencias") return { page: 3 as const };
+  if (clean === "/ingreso") return { page: 4 as const };
+  if (clean === "/etiquetas") return { page: 5 as const };
+  if (clean === "/inventario-fisico") return { page: 6 as const };
+  const sessionMatch = /^\/inventario-fisico\/(\d+)$/.exec(clean);
+  if (sessionMatch) return { page: 6 as const, sessionId: Number(sessionMatch[1]) };
+  if (clean === "/historial") return { page: 7 as const };
+  if (clean === "/reportes") return { page: 8 as const };
+  return { page: 0 as const, unknownRoute: true };
+}
+
 function Home({ items }: { items: Equipo[] }) {
   const count = items.length,
     done = items.filter(located).length,
@@ -125,59 +163,159 @@ function Home({ items }: { items: Equipo[] }) {
     </>
   );
 }
-function App() {
-  const [menu, setMenu] = useState(false),
-    [accepted, setAccepted] = useState(false),
-    [editingChanged, setEditingChanged] = useState(false);
-  const [session, setSession] = useState<number>(),
-    [unknown, setUnknown] = useState(""),
-    [index, setIndex] = useState(1);
+
+function AppShell() {
+  const location = useLocation();
+  const routerNavigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  const route = useMemo(() => parseRoute(location.pathname), [location.pathname]);
+  const page = route.page;
+  const routeAssetId = "assetId" in route ? route.assetId : undefined;
+  const edit = "isEdit" in route ? Boolean(route.isEdit) : false;
+  const session = "sessionId" in route ? route.sessionId : undefined;
+
+  useEffect(() => {
+    if ("unknownRoute" in route && route.unknownRoute) {
+      routerNavigate("/", { replace: true });
+    }
+  }, [route, routerNavigate]);
+
+  const [menu, setMenu] = useState(false);
+  const [editingChanged, setEditingChanged] = useState(false);
+  const [unknown, setUnknown] = useState("");
   const [activity, setActivity] = useState<
     { code: string; label: string; time: string }[]
   >([]);
-  const [panel, setPanel] = useState(false);
   const intakeBack = useRef<(() => boolean) | null>(null);
-  const [edit, setEdit] = useState(false),
-    [status, setStatus] = useState("activos"),
-    [dp, setDp] = useState("");
+  const [dp, setDp] = useState("");
   const [jornadas, setJornadas] = useState<Jornada[]>([]);
   const [drafting, setDrafting] = useState(false);
   const [demo, setDemo] = useState(false);
   const [intakeKey, setIntakeKey] = useState(0);
-  const [start, setStart] = useState("");
-  const [page, setPage] = useState(0),
-    [items, setItems] = useState<Equipo[]>([]),
-    [deps, setDeps] = useState<Dep[]>([]);
-  const [busy, setBusy] = useState(false),
-    [error, setError] = useState(""),
-    [msg, setMsg] = useState(""),
-    [ready, setReady] = useState(false);
-  const [code, setCode] = useState(""),
-    [selected, setSelected] = useState<Equipo>(),
-    [floor, setFloor] = useState(""),
-    [dep, setDep] = useState("");
-  const [query, setQuery] = useState(""),
-    [level, setLevel] = useState(""),
-    [area, setArea] = useState(""),
-    [pending, setPending] = useState(false);
-  const [editing, setEditing] = useState<Dep>(),
-    [name, setName] = useState("");
-  const input = useRef<HTMLInputElement>(null),
-    lock = useRef(false);
+  const [items, setItems] = useState<Equipo[]>([]);
+  const [deps, setDeps] = useState<Dep[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [msg, setMsg] = useState("");
+  const [ready, setReady] = useState(false);
+  const [code, setCode] = useState("");
+  const [scanned, setScanned] = useState<Equipo>();
+  const [floor, setFloor] = useState("");
+  const [dep, setDep] = useState("");
+  const [editing, setEditing] = useState<Dep>();
+  const [name, setName] = useState("");
+  const input = useRef<HTMLInputElement>(null);
+  const lock = useRef(false);
   const [batch, setBatch] = useState(false);
-  const [roundCode, setRoundCode] = useState("");
-  const [diagnostic, setDiagnostic] = useState<{code: string; terminator: Terminator; result: string}>();
-  const previousRead = useRef({code: "", at: 0});
+  const [diagnostic, setDiagnostic] = useState<{
+    code: string;
+    terminator: Terminator;
+    result: string;
+  }>();
+  const previousRead = useRef({ code: "", at: 0 });
   const [repeat, setRepeat] = useState(false);
   const seen = useRef(new Set<string>());
+
+  // URL-backed filters for Gestión de equipos (/equipos)
+  const query = page === 2 && !routeAssetId ? (searchParams.get("q") ?? "") : "";
+  const level = page === 2 && !routeAssetId ? (searchParams.get("piso") ?? "") : "";
+  const area = page === 2 && !routeAssetId ? (searchParams.get("dep") ?? "") : "";
+  const status = page === 2 && !routeAssetId ? (searchParams.get("estado") ?? "activos") : "activos";
+  const pending = page === 2 && !routeAssetId ? searchParams.get("pendientes") === "1" : false;
+  const index = page === 2 && !routeAssetId ? Math.max(1, Number(searchParams.get("pagina")) || 1) : 1;
+
+  function setFilterParam(updates: Record<string, string | null>) {
+    const next = new URLSearchParams(searchParams);
+    for (const [k, v] of Object.entries(updates)) {
+      if (!v || (k === "estado" && v === "activos") || (k === "pagina" && v === "1")) {
+        next.delete(k);
+      } else {
+        next.set(k, v);
+      }
+    }
+    setSearchParams(next, { replace: true });
+  }
+
+  // URL-backed params for Ingreso & Inventario físico
+  const start = page === 4 ? (searchParams.get("placa") ?? "") : "";
+  const accepted = page === 4 ? searchParams.get("confirmado") === "1" : false;
+  const roundCode = page === 6 ? (searchParams.get("codigo") ?? "") : "";
+
+  // Selected equipment: in /equipos/:id derived from URL; in /escaner derived from scanned state
+  const selected =
+    page === 2 && routeAssetId !== undefined
+      ? items.find((x) => x.id === routeAssetId)
+      : page === 1
+        ? scanned
+        : undefined;
+
+  // Sync location form state when selected equipment changes
+  useEffect(() => {
+    if (page === 2 && selected) {
+      setFloor(String(selected.piso ?? ""));
+      setDep(String(selected.dependencia ?? ""));
+      setEditingChanged(false);
+    } else if (page === 1 && !batch) {
+      setFloor(String(scanned?.piso ?? ""));
+      setDep(String(scanned?.dependencia ?? ""));
+    }
+  }, [page, selected?.id, selected?.piso, selected?.dependencia, batch, scanned?.id, scanned?.piso, scanned?.dependencia]);
+
+  // Sync batch mode from ?lote=1 on /escaner
+  useEffect(() => {
+    if (page === 1 && searchParams.get("lote") === "1") {
+      setBatch(true);
+    } else if (page !== 1) {
+      setBatch(false);
+      setScanned(undefined);
+      setUnknown("");
+      setCode("");
+    }
+  }, [page, searchParams]);
+
+  // Clear transient route state on pathname change
+  useEffect(() => {
+    setMenu(false);
+    setError("");
+    if (page !== 3) {
+      setEditing(undefined);
+      setName("");
+      setDp("");
+    }
+    if (page === 1) {
+      requestAnimationFrame(() => input.current?.focus({ preventScroll: true }));
+    }
+    if (page === 2 && routeAssetId) {
+      const action = searchParams.get("accion");
+      requestAnimationFrame(() => {
+        if (!action) window.scrollTo(0, 0);
+        else {
+          const targetId =
+            action === "etiqueta"
+              ? "labels"
+              : action === "historial"
+                ? "asset-history"
+                : action === "ubicacion"
+                  ? "move"
+                  : "editor";
+          document.getElementById(targetId)?.scrollIntoView({ block: "start" });
+        }
+      });
+    } else {
+      window.scrollTo(0, 0);
+    }
+  }, [location.pathname]);
+
   const dirty =
     drafting ||
     (!!selected &&
+      !edit &&
       (floor !== String(selected.piso ?? "") ||
         dep !== String(selected.dependencia ?? ""))) ||
-    name !== (editing?.nombre ?? "") ||
-    dp !== String(editing?.piso ?? "") ||
+    (page === 3 && (name !== (editing?.nombre ?? "") || dp !== String(editing?.piso ?? ""))) ||
     (edit && editingChanged);
+
   useEffect(() => {
     if (!dirty) return;
     const warn = (event: BeforeUnloadEvent) => {
@@ -187,19 +325,24 @@ function App() {
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty]);
+
   function discard() {
     return !dirty || confirm("¿Descartar los cambios sin guardar?");
   }
+
   function clear() {
     setError("");
     setMsg("");
   }
+
   useEffect(() => {
-    if (error)
+    if (error) {
       document
         .querySelector('[role="alert"]')
         ?.scrollIntoView({ block: "nearest" });
+    }
   }, [error]);
+
   async function run(fn: () => Promise<void>, focus = false) {
     if (lock.current) return;
     lock.current = true;
@@ -217,18 +360,21 @@ function App() {
     } finally {
       lock.current = false;
       setBusy(false);
-      if (focus)
+      if (focus) {
         requestAnimationFrame(() => {
           if (
             document.activeElement?.matches("select,textarea,input") &&
             document.activeElement !== input.current
-          )
+          ) {
             return;
+          }
           input.current?.focus();
           input.current?.select();
         });
+      }
     }
   }
+
   function load() {
     return run(async () => {
       const [list, areas, sessions, env] = await Promise.all([
@@ -244,155 +390,83 @@ function App() {
       setReady(true);
     });
   }
+
   useEffect(() => {
     void load();
   }, []);
+
   function choose(e?: Equipo) {
-    setSelected(e);
-    if (batch) return;
-    setFloor(String(e?.piso ?? ""));
-    setDep(String(e?.dependencia ?? ""));
-  }
-  const context = {
-    page,
-    panel,
-    session,
-    selected: selected?.id,
-    query,
-    level,
-    area,
-    pending,
-    status,
-    index,
-    start,
-    unknown,
-    batch,
-    floor,
-    dep,
-    repeat,
-    scroll: window.scrollY,
-  };
-  const stack = useRef<(typeof context)[]>([]);
-  function navigate(i: number, restore?: typeof context, confirmed = false) {
-    if (busy || (!confirmed && !discard())) return;
-    if (!restore && page !== i && i !== 0)
-      stack.current.push({ ...context, scroll: window.scrollY });
-    if (!i) stack.current = [];
-    setAccepted(false);
-    setEditingChanged(false);
-    setMenu(false);
-    clear();
-    setUnknown("");
-    setSession(undefined);
-    setRoundCode("");
-    setPanel(false);
-    choose();
-    if (i !== 1) {
-      setBatch(false);
-      setFloor("");
-      setDep("");
-    }
-    setCode("");
-    setEdit(false);
-    setDp("");
-    setEditing(undefined);
-    setName("");
-    setStart("");
-    setPage(i);
-    if (restore) {
-      const r = restore;
-      const item = items.find((x) => x.id === r.selected);
-      setPanel(r.panel);
-      setSelected(item);
-      setSession(r.session);
-      setStart(r.start);
-      setUnknown(
-        items.some((x) => x.placa === r.unknown || x.interno === r.unknown)
-          ? ""
-          : r.unknown,
-      );
-      setRepeat(r.repeat);
-      setBatch(r.batch);
-      setFloor(r.batch ? r.floor : String(item?.piso ?? ""));
-      setDep(r.batch ? r.dep : String(item?.dependencia ?? ""));
-      setQuery(r.query);
-      setLevel(r.level);
-      setArea(r.area);
-      setStatus(r.status);
-      setPending(r.pending);
-      setIndex(r.index);
-    }
-    requestAnimationFrame(() => window.scrollTo(0, restore?.scroll || 0));
-    if (i === 1)
-      requestAnimationFrame(() =>
-        input.current?.focus({ preventScroll: true }),
-      );
-  }
-  const listScroll = useRef(0);
-  function back() {
-    if (busy) return;
-    if (page === 4 && intakeBack.current?.()) return;
-    if (page === 6 && session) {
-      setSession(undefined);
-      clear();
-      window.scrollTo(0, 0);
-      return;
-    }
-    if (page === 2 && edit) {
-      if (discard()) {
-        choose(selected);
-        setEdit(false);
-        clear();
-        window.scrollTo(0, 0);
-      }
-      return;
-    }
-    if (page === 2 && selected && !panel) {
-      if (discard()) {
-        choose();
-        clear();
-        requestAnimationFrame(() => window.scrollTo(0, listScroll.current));
-      }
-      return;
-    }
-    if (!discard()) return;
-    const prev = stack.current.pop();
-    navigate(prev?.page || 0, prev, true);
-  }
-  function detail(e: Equipo, action = "Consultar") {
-    if (busy || (page === 2 && !discard())) return;
-    if (page !== 2) {
-      if (dirty && !discard()) return;
-      navigate(2, undefined, true);
-      setPanel(true);
-      const origin = stack.current.at(-1);
-      if (page === 4 && origin) origin.start = e.placa || e.interno;
-    }
-    listScroll.current = window.scrollY;
-    clear();
-    choose(e);
-    setEditingChanged(false);
-    setEdit(action === "Editar");
-    if (batch) {
+    if (page === 1) {
+      setScanned(e);
+      if (batch) return;
+      setFloor(String(e?.piso ?? ""));
+      setDep(String(e?.dependencia ?? ""));
+    } else if (e) {
       setFloor(String(e.piso ?? ""));
       setDep(String(e.dependencia ?? ""));
     }
-    requestAnimationFrame(() => {
-      if (action === "Consultar") window.scrollTo(0, 0);
-      else
-        document
-          .getElementById(
-            action === "Editar"
-              ? "editor"
-              : action === "Etiqueta"
-                ? "labels"
-                : action === "Historial" ? "asset-history" : "move",
-          )
-          ?.scrollIntoView({ block: "start" });
-    });
   }
+
+  function goToPath(path: string, confirmed = false) {
+    if (busy || (!confirmed && !discard())) return;
+    setEditingChanged(false);
+    setDrafting(false);
+    setMenu(false);
+    clear();
+    routerNavigate(path);
+  }
+
+  function navigate(i: number, confirmed = false) {
+    goToPath(pagePaths[i], confirmed);
+  }
+
+  function canGoBackInApp() {
+    const state = window.history.state as { idx?: number } | null;
+    return typeof state?.idx === "number" && state.idx > 0;
+  }
+
+  function back() {
+    if (busy) return;
+    if (page === 4 && intakeBack.current?.()) return;
+    if (!discard()) return;
+    setEditingChanged(false);
+    setDrafting(false);
+    clear();
+    if (canGoBackInApp()) {
+      routerNavigate(-1);
+      return;
+    }
+    if (page === 2 && edit && routeAssetId) {
+      routerNavigate(`/equipos/${routeAssetId}`);
+    } else if (page === 2 && routeAssetId) {
+      routerNavigate("/equipos");
+    } else if (page === 6 && session) {
+      routerNavigate("/inventario-fisico");
+    } else {
+      routerNavigate("/");
+    }
+  }
+
+  function detail(e: Equipo, action = "Consultar") {
+    if (busy || !discard()) return;
+    setEditingChanged(false);
+    setDrafting(false);
+    clear();
+    if (action === "Editar") {
+      routerNavigate(`/equipos/${e.id}/editar`);
+    } else if (action === "Etiqueta") {
+      routerNavigate(`/equipos/${e.id}?accion=etiqueta`);
+    } else if (action === "Historial") {
+      routerNavigate(`/equipos/${e.id}?accion=historial`);
+    } else if (action === "Trasladar") {
+      routerNavigate(`/equipos/${e.id}?accion=ubicacion`);
+    } else {
+      routerNavigate(`/equipos/${e.id}`);
+    }
+  }
+
   function log(label: string, raw: string, terminator: Terminator) {
-    setDiagnostic({code: raw, terminator, result: label});
+    setDiagnostic({ code: raw, terminator, result: label });
     setActivity((prev) =>
       [
         {
@@ -404,17 +478,21 @@ function App() {
       ].slice(0, 8),
     );
   }
+
   function search(terminator: Terminator = "Manual", raw = code) {
     const reading = normalizeCode(raw);
     if (!reading || lock.current || busy || !discard()) return;
     const report = (result: string) => log(result, raw, terminator);
-    if ((terminator === "Tab" || terminator === "Enter") &&
-        previousRead.current.code === reading && Date.now() - previousRead.current.at < 500) {
+    if (
+      (terminator === "Tab" || terminator === "Enter") &&
+      previousRead.current.code === reading &&
+      Date.now() - previousRead.current.at < 500
+    ) {
       report("Lectura consecutiva omitida");
       setCode("");
       return;
     }
-    previousRead.current = {code: reading, at: Date.now()};
+    previousRead.current = { code: reading, at: Date.now() };
     if ([".", ".."].includes(reading) || reading.includes("/") || [...reading].length > 100) {
       beep("error");
       setError("Código inválido.");
@@ -428,7 +506,7 @@ function App() {
       return;
     }
     void run(async () => {
-      choose();
+      setScanned(undefined);
       setUnknown("");
       const response = await fetch(url(reading)).catch((err) => {
         report("Sin conexión");
@@ -462,6 +540,7 @@ function App() {
       setCode("");
     }, true);
   }
+
   function save(e: Equipo) {
     if (lock.current || !floor || (!batch && !dep) || !dirty || edit) return;
     const target = deps.find((d) => String(d.id) === dep);
@@ -475,8 +554,9 @@ function App() {
           floor +
           (target ? " · " + target.nombre : " · Sin dependencia"),
       )
-    )
+    ) {
       return;
+    }
     void run(async () => {
       const updated = await api<Equipo>(
         url(e.placa || e.interno) + "ubicacion/",
@@ -487,7 +567,7 @@ function App() {
           dependencia: Number(dep) || null,
         },
       );
-      setItems(items.map((x) => (x.id === updated.id ? updated : x)));
+      setItems((prev) => prev.map((x) => (x.id === updated.id ? updated : x)));
       beep("ok");
       choose(batch ? undefined : updated);
       setCode("");
@@ -498,6 +578,7 @@ function App() {
       );
     }, page === 1);
   }
+
   function saveDep() {
     void run(async () => {
       const saved = await api<Dep>(
@@ -505,25 +586,25 @@ function App() {
         editing ? "PATCH" : "POST",
         { nombre: name.trim(), piso: Number(dp) },
       );
-      setDeps(
-        [...deps.filter((d) => d.id !== saved.id), saved].sort((a, b) =>
+      setDeps((prev) =>
+        [...prev.filter((d) => d.id !== saved.id), saved].sort((a, b) =>
           a.nombre.localeCompare(b.nombre),
         ),
       );
-      setItems(
-        items.map((e) =>
+      setItems((prev) =>
+        prev.map((e) =>
           e.dependencia === saved.id
             ? { ...e, dependencia_nombre: saved.nombre }
             : e,
         ),
       );
-      setEdit(false);
       setDp("");
       setEditing(undefined);
       setName("");
       setMsg("Dependencia guardada.");
     });
   }
+
   function changeEquipment(e: Equipo, data: object) {
     void run(async () => {
       const updated = await api<Equipo>(
@@ -531,13 +612,16 @@ function App() {
         "PATCH",
         data,
       );
-      setItems(items.map((x) => (x.id === e.id ? updated : x)));
-      choose(updated);
-      setEdit(false);
+      setItems((prev) => prev.map((x) => (x.id === e.id ? updated : x)));
+      setEditingChanged(false);
+      if (page === 2 && edit) {
+        routerNavigate(`/equipos/${updated.id}`, { replace: true });
+      }
       setMsg("Cambios guardados.");
       window.scrollTo(0, 0);
     });
   }
+
   const filtered = items.filter(
     (e) =>
       (status === "todos" || e.activo === (status === "activos")) &&
@@ -549,38 +633,39 @@ function App() {
         e.interno,
         e.marca,
         e.modelo,
+        e.serial,
         e.descripcion,
         e.descripcion_actual,
       ].some((v) => v?.toLowerCase().includes(query.trim().toLowerCase())),
   );
+
   function turn(n: number) {
-    setIndex(n);
+    setFilterParam({ pagina: String(n) });
     document.querySelector(".inventory")?.scrollIntoView({ block: "start" });
   }
+
   const totalPages = Math.max(1, Math.ceil(filtered.length / 15));
   const currentPage = Math.min(index, totalPages);
+
   function resetFilters() {
-    setStatus("activos");
-    setArea("");
-    setLevel("");
-    setQuery("");
-    setPending(false);
-    setIndex(1);
+    setSearchParams({}, { replace: true });
   }
+
   const options = deps.map((d) => (
     <option key={d.id} value={d.id}>
       {d.nombre}
     </option>
   ));
+
   const floors = (
     <>
       <option>6</option>
       <option>7</option>
     </>
   );
+
   const destination = (
     <>
-      {" "}
       <label>
         Piso
         <select
@@ -616,6 +701,7 @@ function App() {
       </label>
     </>
   );
+
   return (
     <div className="md:flex min-h-screen">
       <aside className="md:w-60 shrink-0 bg-white p-4 border-r border-gray-200">
@@ -671,13 +757,14 @@ function App() {
                     if (page === i && page === 4) {
                       if (discard()) {
                         setMenu(false);
-                        setStart("");
-                        setAccepted(false);
                         setDrafting(false);
                         setIntakeKey((k) => k + 1);
                         clear();
+                        routerNavigate("/ingreso", { replace: true });
                       }
-                    } else navigate(i);
+                    } else {
+                      navigate(i);
+                    }
                   }}
                 >
                   <Icon size={19} />
@@ -708,13 +795,14 @@ function App() {
                   confirm(
                     "¿Restablecer la demostración? Se perderán únicamente los cambios de prueba.",
                   )
-                )
+                ) {
                   void run(async () => {
                     await api("/api/demo/restablecer/", "POST", {
                       confirmar: true,
                     });
                     window.location.reload();
                   });
+                }
               }}
             >
               Restablecer demo
@@ -735,17 +823,16 @@ function App() {
               <button
                 disabled={busy}
                 onClick={() => {
-                  if (page === 6) {
-                    clear();
-                    setSession(undefined);
-                  } else if (page === 4) {
+                  if (page === 4) {
                     if (discard()) {
                       setIntakeKey((k) => k + 1);
-                      setStart("");
-                      setAccepted(false);
+                      setDrafting(false);
                       clear();
+                      routerNavigate("/ingreso");
                     }
-                  } else navigate(page);
+                  } else {
+                    navigate(page);
+                  }
                 }}
               >
                 {pages[page]}
@@ -787,15 +874,17 @@ function App() {
           <Fisico
             id={session}
             initialCode={roundCode}
-            setId={setSession}
+            setId={(nextId) => {
+              if (nextId) routerNavigate(`/inventario-fisico/${nextId}`);
+              else routerNavigate("/inventario-fisico");
+            }}
             list={jornadas}
             update={(j) =>
-              setJornadas([j, ...jornadas.filter((x) => x.id !== j.id)])
+              setJornadas((prev) => [j, ...prev.filter((x) => x.id !== j.id)])
             }
             refresh={async () => setItems(await api<Equipo[]>("/api/equipos/"))}
-            create={(code) => {
-              navigate(4);
-              setStart(code);
+            create={(c) => {
+              goToPath(`/ingreso?placa=${encodeURIComponent(c)}`);
             }}
             items={items}
             deps={deps}
@@ -805,7 +894,7 @@ function App() {
         )}
         {page === 4 && (
           <Ingreso
-            key={intakeKey}
+            key={`${intakeKey}-${start}-${accepted ? "1" : "0"}`}
             accepted={accepted}
             back={intakeBack}
             exit={back}
@@ -815,7 +904,7 @@ function App() {
             busy={busy}
             run={run}
             start={start}
-            created={(e) => setItems([e, ...items])}
+            created={(e) => setItems((prev) => [e, ...prev])}
             open={(e) => detail(e)}
           />
         )}
@@ -840,11 +929,11 @@ function App() {
               <div aria-live="polite">
                 <h2>
                   {busy
-                    ? "Procesando lectura…"
+                    ? "Consultando…"
                     : error
-                      ? "Error de lectura"
+                      ? "Error de conexión"
                       : unknown
-                        ? "Código sin registro"
+                        ? "Código desconocido"
                         : selected
                           ? repeat || !selected.activo
                             ? "Revisa la lectura"
@@ -861,12 +950,14 @@ function App() {
                 disabled={busy}
                 onChange={(ev) => {
                   if (!discard()) return;
-                  setBatch(ev.target.checked);
-                  setSelected(undefined);
+                  const checked = ev.target.checked;
+                  setBatch(checked);
+                  setScanned(undefined);
                   setCode("");
                   setFloor("");
                   setDep("");
                   clear();
+                  setSearchParams(checked ? { lote: "1" } : {}, { replace: true });
                   input.current?.focus();
                 }}
               />
@@ -875,7 +966,10 @@ function App() {
             {batch && (
               <div className="flex gap-3 mb-4 flex-wrap items-end">
                 {destination}
-                <p role="status">{items.filter(e => e.activo && e.piso).length} localizados · {items.filter(e => e.activo && !e.piso).length} pendientes</p>
+                <p role="status">
+                  {items.filter((e) => e.activo && e.piso).length} localizados ·{" "}
+                  {items.filter((e) => e.activo && !e.piso).length} pendientes
+                </p>
                 <button
                   className="active"
                   disabled={busy || !floor}
@@ -905,7 +999,7 @@ function App() {
                   required
                   readOnly={busy}
                   maxLength={100}
-                  placeholder="Escanear o escribir código"
+                  placeholder="Ingresa o escanea la placa"
                   onKeyDown={(event) => readerKey(event, search)}
                   value={code}
                   onChange={(ev) => {
@@ -922,7 +1016,7 @@ function App() {
           </article>
         )}
         {busy && (
-          <p role="status">{page === 1 ? "Buscando…" : "Procesando…"}</p>
+          <p role="status">{page === 1 ? "Consultando…" : "Procesando…"}</p>
         )}
         {error && (
           <p role="alert" className="bg-red-50 text-red-800 p-4">
@@ -939,23 +1033,50 @@ function App() {
           <>
             <section className="operations">
               <h2>¿Qué necesitas hacer hoy?</h2>
-              <button className="operation operation-primary" onClick={() => navigate(1)}>
+              <button
+                className="operation operation-primary"
+                onClick={() => navigate(1)}
+              >
                 <ScanBarcode size={38} />
-                <span><strong>Escanear un equipo</strong><small>Lee una placa o un código interno para decidir qué hacer.</small></span>
+                <span>
+                  <strong>Escanear un equipo</strong>
+                  <small>
+                    Lee una placa o un código interno para decidir qué hacer.
+                  </small>
+                </span>
                 <ArrowRight aria-hidden="true" />
               </button>
               <div className="operation-grid">
                 {[
-                  {label: "Recibir nuevos equipos", icon: PlusCircle, action: () => navigate(4)},
-                  {label: "Localizar equipos", icon: MapPin, action: () => { navigate(1); setBatch(true); }},
-                  {label: "Realizar inventario físico", icon: ClipboardCheck, action: () => navigate(6)},
-                  {label: "Consultar y gestionar bienes", icon: Boxes, action: () => navigate(2)},
-                ].map(({label, icon: Icon, action}) => <button key={label} className="operation" onClick={action}><Icon />{label}</button>)}
+                  {
+                    label: "Recibir nuevos equipos",
+                    icon: PlusCircle,
+                    action: () => navigate(4),
+                  },
+                  {
+                    label: "Localizar equipos",
+                    icon: MapPin,
+                    action: () => goToPath("/escaner?lote=1"),
+                  },
+                  {
+                    label: "Realizar inventario físico",
+                    icon: ClipboardCheck,
+                    action: () => navigate(6),
+                  },
+                  {
+                    label: "Consultar y gestionar bienes",
+                    icon: Boxes,
+                    action: () => navigate(2),
+                  },
+                ].map(({ label, icon: Icon, action }) => (
+                  <button key={label} className="operation" onClick={action}>
+                    <Icon />
+                    {label}
+                  </button>
+                ))}
               </div>
             </section>
-            <Home
-              items={items.filter((e) => e.activo)}
-            />
+            <Home items={items.filter((e) => e.activo)} />
             <Resumen items={items} deps={deps} list={jornadas} go={navigate} />
           </>
         )}
@@ -970,9 +1091,7 @@ function App() {
               <button
                 className="primary"
                 onClick={() => {
-                  navigate(4);
-                  setAccepted(true);
-                  setStart(unknown);
+                  goToPath(`/ingreso?placa=${encodeURIComponent(unknown)}&confirmado=1`);
                 }}
               >
                 Registrar nuevo equipo
@@ -993,19 +1112,37 @@ function App() {
           <details className="activity">
             <summary>Diagnóstico del lector</summary>
             <p>Recibe entradas de teclado HID o manuales.</p>
-            {diagnostic && <dl className="grid grid-cols-2 gap-2">
-              <dt>Código recibido</dt><dd className="break-all">{diagnostic.code}</dd>
-              <dt>Longitud</dt><dd>{[...diagnostic.code].length}</dd>
-              <dt>Terminador</dt><dd>{diagnostic.terminator}</dd>
-              <dt>Resultado</dt><dd>{diagnostic.result}</dd>
-            </dl>}
-            {demo && <div className="actions">
-              <button disabled={busy || !items.length} onClick={() => {
-                const sample = items.find(e => e.activo);
-                if (sample) search("Simulador", sample.placa || sample.interno);
-              }}>Simular equipo registrado</button>
-              <button disabled={busy} onClick={() => search("Simulador", "SIMULACION-SIN-REGISTRO")}>Simular código desconocido</button>
-            </div>}
+            {diagnostic && (
+              <dl className="grid grid-cols-2 gap-2">
+                <dt>Código recibido</dt>
+                <dd className="break-all">{diagnostic.code}</dd>
+                <dt>Longitud</dt>
+                <dd>{[...diagnostic.code].length}</dd>
+                <dt>Terminador</dt>
+                <dd>{diagnostic.terminator}</dd>
+                <dt>Resultado</dt>
+                <dd>{diagnostic.result}</dd>
+              </dl>
+            )}
+            {demo && (
+              <div className="actions">
+                <button
+                  disabled={busy || !items.length}
+                  onClick={() => {
+                    const sample = items.find((e) => e.activo);
+                    if (sample) search("Simulador", sample.placa || sample.interno);
+                  }}
+                >
+                  Simular equipo registrado
+                </button>
+                <button
+                  disabled={busy}
+                  onClick={() => search("Simulador", "SIMULACION-SIN-REGISTRO")}
+                >
+                  Simular código desconocido
+                </button>
+              </div>
+            )}
           </details>
         )}
         {page === 1 && activity.length > 0 && (
@@ -1019,6 +1156,15 @@ function App() {
               </div>
             ))}
           </details>
+        )}
+        {ready && page === 2 && routeAssetId !== undefined && !selected && (
+          <article className="space-y-3">
+            <h2>Equipo no encontrado</h2>
+            <p>El identificador solicitado no existe en el inventario actual.</p>
+            <button className="primary" onClick={() => navigate(2)}>
+              Volver a Gestión de equipos
+            </button>
+          </article>
         )}
         {selected && (
           <>
@@ -1060,18 +1206,47 @@ function App() {
                     >
                       Consultar registro
                     </button>
-                    <button disabled={busy} onClick={() => detail(selected, "Editar")}>Editar equipo</button>
-                    <button disabled={busy} onClick={() => detail(selected, "Etiqueta")}>Consultar etiqueta</button>
-                    <button disabled={busy} onClick={() => detail(selected, "Historial")}>Consultar historial</button>
-                    {selected.activo && jornadas.some(j => !j.fin && !j.pausada) &&
-                      <button disabled={busy} onClick={() => {
-                        if (!discard()) return;
-                        const active = jornadas.filter(j => !j.fin && !j.pausada);
-                        const target = active.find(j => j.piso === selected.piso);
-                        navigate(6, undefined, true);
-                        setSession((target ?? (active.length === 1 ? active[0] : undefined))?.id);
-                        setRoundCode(selected.placa || selected.interno);
-                      }}>Verificar en jornada</button>}
+                    <button
+                      disabled={busy}
+                      onClick={() => detail(selected, "Editar")}
+                    >
+                      Editar equipo
+                    </button>
+                    <button
+                      disabled={busy}
+                      onClick={() => detail(selected, "Etiqueta")}
+                    >
+                      Consultar etiqueta
+                    </button>
+                    <button
+                      disabled={busy}
+                      onClick={() => detail(selected, "Historial")}
+                    >
+                      Consultar historial
+                    </button>
+                    {selected.activo &&
+                      jornadas.some((j) => !j.fin && !j.pausada) && (
+                        <button
+                          disabled={busy}
+                          onClick={() => {
+                            if (!discard()) return;
+                            const active = jornadas.filter(
+                              (j) => !j.fin && !j.pausada,
+                            );
+                            const target = active.find(
+                              (j) => j.piso === selected.piso,
+                            );
+                            const chosen =
+                              target ?? (active.length === 1 ? active[0] : undefined);
+                            const targetPath = chosen
+                              ? `/inventario-fisico/${chosen.id}?codigo=${encodeURIComponent(selected.placa || selected.interno)}`
+                              : `/inventario-fisico?codigo=${encodeURIComponent(selected.placa || selected.interno)}`;
+                            goToPath(targetPath, true);
+                          }}
+                        >
+                          Verificar en jornada
+                        </button>
+                      )}
                     {!batch && selected.activo && (
                       <button
                         onClick={() =>
@@ -1099,7 +1274,12 @@ function App() {
                 <button
                   className="primary"
                   disabled={
-                    edit || !selected.activo || busy || !dirty || !floor || (!batch && !dep)
+                    edit ||
+                    !selected.activo ||
+                    busy ||
+                    !dirty ||
+                    !floor ||
+                    (!batch && !dep)
                   }
                 >
                   {batch ? "Confirmar ubicación" : "Guardar ubicación"}
@@ -1107,13 +1287,19 @@ function App() {
                 <button
                   type="button"
                   disabled={busy}
-                  onClick={() => (page === 1 ? navigate(1) : back())}
+                  onClick={() => {
+                    if (page === 1) {
+                      setScanned(undefined);
+                      setUnknown("");
+                      setCode("");
+                      clear();
+                      requestAnimationFrame(() => input.current?.focus());
+                    } else {
+                      back();
+                    }
+                  }}
                 >
-                  {page === 1
-                    ? "Siguiente equipo"
-                    : panel
-                      ? "Volver a la consulta"
-                      : "Volver a la tabla"}
+                  {page === 1 ? "Siguiente equipo" : "Volver"}
                 </button>
               </form>
               {!deps.length && (
@@ -1138,16 +1324,7 @@ function App() {
                   <button
                     className="active"
                     disabled={busy}
-                    onClick={() => {
-                      if (discard()) {
-                        choose(selected);
-                        setEditingChanged(false);
-                        setEdit(true);
-                        requestAnimationFrame(() =>
-                          document.getElementById("editor")?.scrollIntoView(),
-                        );
-                      }
-                    }}
+                    onClick={() => detail(selected, "Editar")}
                   >
                     Editar información
                   </button>
@@ -1161,8 +1338,9 @@ function App() {
                             selected.interno +
                             "?",
                         )
-                      )
+                      ) {
                         changeEquipment(selected, { activo: !selected.activo });
+                      }
                     }}
                   >
                     {selected.activo ? "Dar de baja" : "Restaurar"}
@@ -1197,15 +1375,19 @@ function App() {
             )}
             {page === 2 && <Labels single items={[selected]} />}
             <section id="asset-history" className="space-y-5">
-              {page === 2 && <Eventos key={JSON.stringify(selected)} id={selected.id} />}
+              {page === 2 && (
+                <Eventos key={JSON.stringify(selected)} id={selected.id} />
+              )}
               <Historial
-                key={[selected.id, selected.piso, selected.dependencia].join("-")}
+                key={[selected.id, selected.piso, selected.dependencia].join(
+                  "-",
+                )}
                 id={selected.id}
               />
             </section>
           </>
         )}
-        {ready && page === 2 && !selected && (
+        {ready && page === 2 && routeAssetId === undefined && (
           <div className="actions tools">
             <button className="primary" onClick={() => navigate(4)}>
               <PlusCircle size={17} />
@@ -1222,34 +1404,36 @@ function App() {
                     ? "1 equipo importado."
                     : count + " equipos importados.",
                 );
-                setQuery("");
-                setLevel("");
-                setArea("");
-                setPending(false);
+                resetFilters();
                 setItems(await api<Equipo[]>("/api/equipos/"));
               }}
             />
           </div>
         )}
-        {ready && page === 2 && !selected && (
+        {ready && page === 2 && routeAssetId === undefined && (
           <article className="inventory">
-            <div className="filters" onChange={() => setIndex(1)}>
+            <div className="filters">
               <label>
                 Buscar
                 <input
                   value={query}
-                  placeholder="Placa, interno, descripción, marca o modelo"
-                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Ingresa o escanea la placa, descripción, marca o modelo"
+                  onChange={(e) =>
+                    setFilterParam({ q: e.target.value, pagina: "1" })
+                  }
                 />
               </label>
               <label>
                 Piso
                 <select
                   value={level}
-                  onChange={(e) => {
-                    setLevel(e.target.value);
-                    setArea("");
-                  }}
+                  onChange={(e) =>
+                    setFilterParam({
+                      piso: e.target.value,
+                      dep: null,
+                      pagina: "1",
+                    })
+                  }
                 >
                   <option value="">Todos</option>
                   {floors}
@@ -1257,7 +1441,12 @@ function App() {
               </label>
               <label>
                 Dependencia
-                <select value={area} onChange={(e) => setArea(e.target.value)}>
+                <select
+                  value={area}
+                  onChange={(e) =>
+                    setFilterParam({ dep: e.target.value, pagina: "1" })
+                  }
+                >
                   <option value="">Todas</option>
                   {options.filter(
                     (_, i) => !level || String(deps[i].piso) === level,
@@ -1268,7 +1457,9 @@ function App() {
                 Estado
                 <select
                   value={status}
-                  onChange={(e) => setStatus(e.target.value)}
+                  onChange={(e) =>
+                    setFilterParam({ estado: e.target.value, pagina: "1" })
+                  }
                 >
                   <option value="activos">Activos</option>
                   <option value="bajas">Inactivos</option>
@@ -1282,10 +1473,12 @@ function App() {
                 <input
                   type="checkbox"
                   checked={pending}
-                  onChange={(e) => {
-                    setIndex(1);
-                    setPending(e.target.checked);
-                  }}
+                  onChange={(e) =>
+                    setFilterParam({
+                      pendientes: e.target.checked ? "1" : null,
+                      pagina: "1",
+                    })
+                  }
                 />
                 Sin ubicación
               </label>
@@ -1378,15 +1571,15 @@ function App() {
                                       confirm(
                                         "¿" + action + " " + e.interno + "?",
                                       )
-                                    )
+                                    ) {
                                       void run(async () => {
                                         const saved = await api<Equipo>(
                                           "/api/equipos/" + e.id + "/",
                                           "PATCH",
                                           { activo: !e.activo },
                                         );
-                                        setItems(
-                                          items.map((x) =>
+                                        setItems((prev) =>
+                                          prev.map((x) =>
                                             x.id === e.id ? saved : x,
                                           ),
                                         );
@@ -1397,6 +1590,7 @@ function App() {
                                               : " dado de baja."),
                                         );
                                       });
+                                    }
                                   }}
                                 >
                                   <Icon size={17} />
@@ -1456,6 +1650,7 @@ function App() {
                     required
                     maxLength={255}
                     disabled={busy}
+                    placeholder="Ej. Laboratorio de Electrónica"
                     value={name}
                     onChange={(ev) => {
                       clear();
@@ -1473,7 +1668,12 @@ function App() {
                   <button
                     type="button"
                     disabled={busy}
-                    onClick={() => navigate(3)}
+                    onClick={() => {
+                      setEditing(undefined);
+                      setName("");
+                      setDp("");
+                      clear();
+                    }}
                   >
                     Cancelar
                   </button>
@@ -1489,18 +1689,7 @@ function App() {
                 >
                   <button
                     onClick={() => {
-                      if (!discard()) return;
-                      navigate(2, undefined, true);
-                      setIndex(1);
-                      setArea(String(d.id));
-                      setStatus("todos");
-                      setLevel("");
-                      setQuery("");
-                      setPending(false);
-                      setDp("");
-                      setEditing(undefined);
-                      setName("");
-                      setPage(2);
+                      goToPath(`/equipos?dep=${d.id}&estado=todos`);
                     }}
                   >
                     {d.nombre} · Piso {d.piso || "—"} ·{" "}
@@ -1509,17 +1698,18 @@ function App() {
                   <button
                     disabled={busy}
                     onClick={() => {
-                      if (confirm("¿Cambiar el estado de esta dependencia?"))
+                      if (confirm("¿Cambiar el estado de esta dependencia?")) {
                         void run(async () => {
                           const updated = await api<Dep>(
                             "/api/dependencias/" + d.id + "/",
                             "PATCH",
                             { activa: !d.activa },
                           );
-                          setDeps(
-                            deps.map((x) => (x.id === d.id ? updated : x)),
+                          setDeps((prev) =>
+                            prev.map((x) => (x.id === d.id ? updated : x)),
                           );
                         });
+                      }
                     }}
                   >
                     {d.activa ? "Desactivar" : "Reactivar"}
@@ -1548,4 +1738,9 @@ function App() {
     </div>
   );
 }
-createRoot(document.getElementById("root")!).render(<App />);
+
+createRoot(document.getElementById("root")!).render(
+  <BrowserRouter>
+    <AppShell />
+  </BrowserRouter>,
+);

@@ -75,7 +75,7 @@ function ObservationField({value, change, disabled}: {
       Observaciones (opcional)
       <textarea
         className="mt-1 block w-full rounded-lg border border-gray-300 bg-white p-2"
-        placeholder="Daños, accesorios faltantes o problemas de identificación"
+        placeholder="Describe las novedades encontradas"
         rows={2}
         maxLength={2000}
         value={value}

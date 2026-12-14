@@ -365,7 +365,7 @@ export function AssetSheet({
                 >
                   <option value="">Seleccionar dependencia</option>
                   {deps
-                    .filter((d) => d.activa && d.piso === Number(floor))
+                    .filter((d) => d.activa && (d.piso === null || !floor || d.piso === Number(floor)))
                     .map((d) => (
                       <option key={d.id} value={d.id}>
                         {d.nombre}

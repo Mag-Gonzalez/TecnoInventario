@@ -107,7 +107,7 @@ export function Labels({
               <select value={area} onChange={(ev) => A(ev.target.value)}>
                 <option value="">Todas</option>
                 {deps
-                  .filter((d) => !floor || d.piso === Number(floor))
+                  .filter((d) => !floor || d.piso === null || d.piso === Number(floor))
                   .map((d) => (
                     <option key={d.id} value={d.id}>
                       {d.nombre}

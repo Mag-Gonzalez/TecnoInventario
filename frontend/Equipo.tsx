@@ -158,14 +158,13 @@ export function Editor({
               <select
                 name="dependencia"
                 key={piso}
-                disabled={!piso}
                 defaultValue={
-                  initial.piso === Number(piso) ? (initial.dependencia ?? "") : ""
+                  initial.dependencia ?? ""
                 }
               >
                 <option value="">Sin dependencia</option>
                 {deps
-                  .filter((d) => d.activa && d.piso === Number(piso))
+                  .filter((d) => d.activa && (d.piso === null || !piso || d.piso === Number(piso)))
                   .map((d) => (
                     <option key={d.id} value={d.id}>
                       {d.nombre}

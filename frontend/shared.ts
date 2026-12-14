@@ -21,7 +21,7 @@ export type Equipo = Record<keyof typeof fields, string | null> & {
   dependencia: number | null;
   dependencia_nombre: string | null;
 };
-export type Dep = { id: number; nombre: string; piso: number; activa: boolean };
+export type Dep = { id: number; nombre: string; piso: number | null; activa: boolean };
 export const pages = [
   "Inicio",
   "Escáner",

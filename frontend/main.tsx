@@ -730,7 +730,7 @@ function AppShell() {
         >
           <option value="">{batch ? "Sin dependencia" : "Seleccionar"}</option>
           {options.filter(
-            (_, i) => deps[i].activa && deps[i].piso === Number(floor),
+            (_, i) => deps[i].activa && (deps[i].piso === null || !floor || deps[i].piso === Number(floor)),
           )}
         </select>
       </label>
@@ -880,7 +880,15 @@ function AppShell() {
                 </>
               )}
               {page === 6 && session && (
-                <> / Piso {jornadas.find((j) => j.id === session)?.piso}</>
+                <>
+                  {" / "}
+                  {(() => {
+                    const currentJ = jornadas.find((j) => j.id === session);
+                    if (!currentJ) return `Jornada #${session}`;
+                    if (currentJ.piso) return `Piso ${currentJ.piso}`;
+                    return currentJ.dependencia_nombre || "Inventario general";
+                  })()}
+                </>
               )}
             </nav>
           </div>
@@ -1349,7 +1357,7 @@ function AppShell() {
                 >
                   <option value="">Todas</option>
                   {options.filter(
-                    (_, i) => !level || String(deps[i].piso) === level,
+                    (_, i) => !level || deps[i].piso === null || String(deps[i].piso) === level,
                   )}
                 </select>
               </label>

@@ -34,7 +34,7 @@ export function Reportes({ deps, list }: { deps: Dep[]; list: Jornada[] }) {
             <select value={area} onChange={(e) => setArea(e.target.value)}>
               <option value="">Todas</option>
               {deps
-                .filter((d) => !floor || d.piso === Number(floor))
+                .filter((d) => !floor || d.piso === null || d.piso === Number(floor))
                 .map((d) => (
                   <option value={d.id} key={d.id}>
                     {d.nombre}
@@ -58,7 +58,7 @@ export function Reportes({ deps, list }: { deps: Dep[]; list: Jornada[] }) {
       {list.map((j) => (
         <article key={j.id}>
           <h2>
-            Piso {j.piso} · {fecha(j.inicio)} ·{" "}
+            {j.piso ? `Piso ${j.piso}` : j.dependencia_nombre || "Inventario general"} · {fecha(j.inicio)} ·{" "}
             {j.fin ? "Finalizada" : j.pausada ? "Pausada" : "Activa"}
           </h2>
           <p>{resultado(j)}</p>
@@ -109,7 +109,7 @@ export function Resumen({
             return (
               <div key={d.id} className="mt-3">
                 <b>
-                  {d.nombre} · Piso {d.piso} · {n}
+                  {d.nombre} · {d.piso ? `Piso ${d.piso}` : "Sin piso fijo"} · {n}
                 </b>
                 <progress
                   value={n}
@@ -130,7 +130,7 @@ export function Resumen({
           {final.slice(0, 3).map((j) => (
             <div key={j.id} className="my-3">
               <b>
-                Piso {j.piso} · {fecha(j.fin!)}
+                {j.piso ? `Piso ${j.piso}` : j.dependencia_nombre || "General"} · {fecha(j.fin!)}
               </b>
               <p>{resultado(j)}</p>
             </div>

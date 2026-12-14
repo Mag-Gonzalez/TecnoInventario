@@ -883,3 +883,125 @@ input[readonly] {
   background: #fee2e2;
   color: #a12727;
 }
+
+/* Two-panel physical inventory layout */
+.fisico-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(320px, 0.95fr);
+  gap: 18px;
+  align-items: start;
+}
+.fisico-checklist {
+  position: sticky;
+  top: 16px;
+}
+.checklist-counters {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+}
+.checklist-counters > div {
+  background: #f1f6f3;
+  border-radius: 8px;
+  padding: 6px 4px;
+  text-align: center;
+}
+.checklist-counters > div.ok {
+  background: #e6f7eb;
+  color: #13652e;
+}
+.checklist-counters > div.warn {
+  background: #fff6e4;
+  color: #794508;
+}
+.checklist-counters strong {
+  display: block;
+  font-size: 16px;
+  line-height: 1.2;
+}
+.checklist-counters span {
+  font-size: 10px;
+  color: var(--muted);
+}
+.checklist-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.checklist-pills button {
+  padding: 5px 9px;
+  font-size: 12px;
+  border: 1px solid #d7e4dc;
+  background: white;
+}
+.checklist-pills button.active {
+  background: #e8f6ec;
+  border-color: #6ab584;
+  color: #0e5a2f;
+}
+.checklist-scroll {
+  max-height: calc(100vh - 340px);
+  min-height: 240px;
+  overflow-y: auto;
+  display: grid;
+  gap: 6px;
+  padding-right: 4px;
+}
+.checklist-item {
+  width: 100%;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  padding: 10px 12px;
+  border: 1px solid #e0eae3;
+  background: white;
+  border-radius: 10px;
+  font-weight: 400;
+}
+.checklist-item:hover {
+  background: #f6fbf8;
+  border-color: #7eb893;
+}
+.checklist-item.selected {
+  background: #eaf7ee;
+  border-color: #14733c;
+  box-shadow: 0 0 0 2px #14733c22;
+}
+.location-priority {
+  border-radius: 12px;
+  padding: 14px 16px;
+  border: 2px solid #cbe4d3;
+  background: #f4fbf6;
+}
+.location-priority.incomplete {
+  border-color: #f0b95b;
+  background: #fffaf0;
+}
+.piso-pills {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.piso-pills button {
+  flex: 1;
+  justify-content: center;
+  border: 1px solid #cbd7cf;
+  background: white;
+  padding: 9px 10px;
+}
+.piso-pills button.primary {
+  background: #117239;
+  border-color: #117239;
+  color: white;
+}
+@media (max-width: 1080px) {
+  .fisico-layout {
+    grid-template-columns: 1fr;
+  }
+  .fisico-checklist {
+    position: static;
+  }
+  .checklist-scroll {
+    max-height: 420px;
+  }
+}

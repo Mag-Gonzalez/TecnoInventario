@@ -1,4 +1,4 @@
-import { normalizeCode, readerKey } from "./reader";
+import { focusScannerInput, normalizeCode, readerKey, useBarcodeScanner } from "./reader";
 import { useState, useRef, useEffect } from "react";
 import { ScanBarcode, Tag, CheckCircle2, ArrowRight } from "lucide-react";
 import { fields, money } from "./shared";
@@ -253,8 +253,8 @@ export function Ingreso({
     setCode("");
     requestAnimationFrame(() => input.current?.focus());
   }
-  function lookup(preapproved = false) {
-    const reading = normalizeCode(code);
+  function lookup(preapproved = false, overrideCode?: string) {
+    const reading = normalizeCode(overrideCode ?? code);
     if (!reading || busy) return;
     if (reading.includes("/") || [".", ".."].includes(reading)) {
       beep("error");
@@ -353,9 +353,17 @@ export function Ingreso({
     };
   });
   const step = last ? 5 : review ? 4 : draft ? 3 : mode ? 2 : 1;
+  useBarcodeScanner({
+    enabled: step === 2 && mode === "placa" && !unknown && !found && !busy,
+    inputRef: input,
+    onScan: (reading) => {
+      setCode(reading);
+      lookup(false, reading);
+    },
+  });
   useEffect(() => {
     window.scrollTo(0, 0);
-    if (step === 2 && !unknown && !found) input.current?.focus();
+    if (step === 2 && !unknown && !found) focusScannerInput(input);
   }, [step]);
   return (
     <>

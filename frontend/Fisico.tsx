@@ -1,4 +1,9 @@
-import { normalizeCode, readerKey } from "./reader";
+import {
+  focusScannerInput,
+  normalizeCode,
+  readerKey,
+  useBarcodeScanner,
+} from "./reader";
 import { useState, useRef, useEffect } from "react";
 import { beep, api, money, type Equipo, type Dep } from "./shared";
 type Ficha = {
@@ -107,16 +112,32 @@ export function Fisico({
   const [draftNote, setDraftNote] = useState("");
   const [editNote, setEditNote] = useState<{id: number; text: string}>();
   const input = useRef<HTMLInputElement>(null);
+  const previousRead = useRef({ code: "", at: 0 });
   const j = list.find((x) => x.id === id);
   const l = j?.lecturas.find((x) => x.id === current);
   const visibleReadings = j?.lecturas.filter(x => (!only || x.novedad) && (!withNotes || x.observaciones)) ?? [];
   function focus() {
-    requestAnimationFrame(() => {
-      input.current?.focus();
-      input.current?.select();
-    });
+    focusScannerInput(input);
   }
-  useEffect(focus, [id]);
+  useEffect(focus, [id, j?.pausada, j?.fin]);
+  useBarcodeScanner({
+    enabled: Boolean(j && !j.fin && !j.pausada && !busy && !editNote),
+    inputRef: input,
+    onScan: (reading) => {
+      if (reading) submitCode(reading);
+    },
+  });
+  function submitCode(raw: string) {
+    const reading = normalizeCode(raw);
+    if (!reading || busy) return;
+    const now = Date.now();
+    if (previousRead.current.code === reading && now - previousRead.current.at < 600) {
+      setCode("");
+      return;
+    }
+    previousRead.current = { code: reading, at: now };
+    send("leer", { codigo: reading });
+  }
   function select(value?: number) {
     setId(value);
     setOnly(false);
@@ -371,7 +392,7 @@ export function Fisico({
           <form
             onSubmit={(ev) => {
               ev.preventDefault();
-              if (normalizeCode(code)) send("leer", { codigo: normalizeCode(code) });
+              submitCode(code);
             }}
           >
             <label>
@@ -390,10 +411,11 @@ export function Fisico({
             <label className="flex-1">
               Placa o código interno
               <input
+                autoFocus
                 autoComplete="off"
                 ref={input}
-                placeholder="Esperando lectura"
-                onKeyDown={event => readerKey(event, () => send("leer", {codigo: normalizeCode(event.currentTarget.value)}))}
+                placeholder="Ingresa o escanea la placa"
+                onKeyDown={event => readerKey(event, () => submitCode(event.currentTarget.value))}
                 maxLength={100}
                 value={code}
                 readOnly={busy}
@@ -404,9 +426,27 @@ export function Fisico({
               Verificar código
             </button>
           </form>
-          <b role="status">
-            {busy ? "Procesando…" : status || "Esperando lectura"}
-          </b>
+          <div className="flex items-center gap-2 flex-wrap" aria-live="polite">
+            <span
+              className={
+                "scanner-pill " +
+                (busy
+                  ? "busy"
+                  : l?.novedad === "Desconocido"
+                    ? "warn"
+                    : "")
+              }
+            >
+              {busy
+                ? "Consultando…"
+                : l?.novedad === "Desconocido"
+                  ? "Código desconocido"
+                  : status || "Esperando lectura"}
+            </span>
+            <small className="text-slate-500">
+              Captura HID activa · Escanea directamente sin hacer clic
+            </small>
+          </div>
           {l && !busy && (
             <div className="mt-3 space-y-2">
               <h2>

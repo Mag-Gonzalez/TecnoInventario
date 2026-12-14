@@ -1,4 +1,10 @@
-import { normalizeCode, readerKey, type Terminator } from "./reader";
+import {
+  focusScannerInput,
+  normalizeCode,
+  readerKey,
+  useBarcodeScanner,
+  type Terminator,
+} from "./reader";
 import {
   Menu,
   ArrowLeft,
@@ -184,6 +190,9 @@ function AppShell() {
   const [menu, setMenu] = useState(false);
   const [editingChanged, setEditingChanged] = useState(false);
   const [unknown, setUnknown] = useState("");
+  const [scanState, setScanState] = useState<
+    "idle" | "searching" | "found" | "unknown" | "error"
+  >("idle");
   const [activity, setActivity] = useState<
     { code: string; label: string; time: string }[]
   >([]);
@@ -275,7 +284,14 @@ function AppShell() {
     }
   }, [page, selected?.id, selected?.piso, selected?.dependencia, batch, scanned?.id, scanned?.piso, scanned?.dependencia]);
 
-  // Sync batch mode from ?lote=1 on /escaner
+  // Global HID barcode capture on Escáner (/escaner), disabled while editing a form
+  useBarcodeScanner({
+    enabled: page === 1 && !busy && !editingChanged,
+    inputRef: input,
+    onScan: (reading, terminator) => {
+      search(terminator, reading);
+    },
+  });
   useEffect(() => {
     if (page === 1 && searchParams.get("lote") === "1") {
       setBatch(true);
@@ -297,7 +313,8 @@ function AppShell() {
       setDp("");
     }
     if (page === 1) {
-      requestAnimationFrame(() => input.current?.focus({ preventScroll: true }));
+      setScanState("idle");
+      focusScannerInput(input);
     }
     if (page === 2 && routeAssetId) {
       const action = searchParams.get("accion");
@@ -521,12 +538,15 @@ function AppShell() {
     void run(async () => {
       setScanned(undefined);
       setUnknown("");
+      setScanState("searching");
       const response = await fetch(url(reading)).catch((err) => {
         report("Sin conexión");
+        setScanState("error");
         throw err;
       });
       if (response.status === 404) {
         setUnknown(reading);
+        setScanState("unknown");
         report("Sin registro");
         beep("warn");
         setCode("");
@@ -534,9 +554,11 @@ function AppShell() {
       }
       if (!response.ok) {
         report("Error");
+        setScanState("error");
         throw Error("No se pudo consultar el código. Intenta nuevamente.");
       }
       const e: Equipo = await response.json();
+      setScanState("found");
       report(
         (!e.activo
           ? "Baja · "
@@ -939,21 +961,47 @@ function AppShell() {
               >
                 <ScanBarcode size={42} />
               </span>
-              <div aria-live="polite">
-                <h2>
-                  {busy
-                    ? "Consultando…"
-                    : error
-                      ? "Error de conexión"
-                      : unknown
-                        ? "Código desconocido"
-                        : selected
-                          ? repeat || !selected.activo
-                            ? "Revisa la lectura"
-                            : "Equipo encontrado"
-                          : "Esperando lectura"}
-                </h2>
-                <p>Escanea o escribe el código. Confirma con Enter, Tab o Buscar.</p>
+              <div aria-live="polite" className="space-y-1">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h2>
+                    {busy || scanState === "searching"
+                      ? "Consultando…"
+                      : error || scanState === "error"
+                        ? "Error de conexión"
+                        : unknown || scanState === "unknown"
+                          ? "Código desconocido"
+                          : selected
+                            ? repeat || !selected.activo
+                              ? "Equipo encontrado · Revisar"
+                              : "Equipo encontrado"
+                            : "Esperando lectura"}
+                  </h2>
+                  <span
+                    className={
+                      "scanner-pill " +
+                      (busy || scanState === "searching"
+                        ? "busy"
+                        : error || scanState === "error"
+                          ? "err"
+                          : unknown || scanState === "unknown"
+                            ? "warn"
+                            : "")
+                    }
+                  >
+                    {busy || scanState === "searching"
+                      ? "Consultando"
+                      : error || scanState === "error"
+                        ? "Error de conexión"
+                        : unknown || scanState === "unknown"
+                          ? "Código desconocido"
+                          : selected
+                            ? "Equipo encontrado"
+                            : "Esperando lectura"}
+                  </span>
+                </div>
+                <p>
+                  Captura HID activa (lector USB o escritura manual). Escanea directamente sin hacer clic o confirma con Enter/Tab.
+                </p>
               </div>
             </div>
             <label className="flex gap-2 items-center mb-4">

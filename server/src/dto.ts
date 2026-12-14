@@ -6,22 +6,41 @@ export type EquipoDto = Pick<Prisma.EquipoUncheckedCreateInput,
   'modelo' | 'serial' | 'fecha_adquisicion' | 'marca' | 'bodega' | 'valor_ingreso' |
   'piso' | 'dependencia_id'>;
 
-export function ubicacionDto(input: Input) {
-  const floor = piso(input.piso);
-  const area = integer(input.dependencia);
-  if (input.piso != null && !floor) field('piso', 'Selecciona el piso 6 o 7.');
-  if (floor && input.dependencia === null) return {piso: floor, dependencia_id: null};
+export function ubicacionDto(input: Input, allowPartial = false) {
+  const rawPiso = input.piso === '' ? null : input.piso;
+  const rawDep = input.dependencia === '' ? null : input.dependencia;
+  const floor = rawPiso == null ? null : piso(rawPiso);
+  const area = rawDep == null ? null : integer(rawDep);
+  if (rawPiso != null && !floor) field('piso', 'Selecciona el piso 6 o 7.');
+  if (rawDep != null && area === undefined) field('dependencia', 'Selecciona una dependencia válida.');
+  if (allowPartial) {
+    return {piso: floor ?? null, dependencia_id: area ?? null};
+  }
+  if (floor && rawDep === null) return {piso: floor, dependencia_id: null};
   requireValue(floor && area, 'Selecciona piso y dependencia.');
   return {piso: floor, dependencia_id: area};
 }
 
 export function inicioJornadaDto(input: Input) {
-  const floor = piso(input.piso);
+  const rawPiso = input.piso === '' ? null : input.piso;
+  if (rawPiso === null || rawPiso === undefined) {
+    return {piso: null as null};
+  }
+  const floor = piso(rawPiso);
   requireValue(floor, 'Selecciona el piso 6 o 7.');
   return {piso: floor};
 }
 
-const actions = ['finalizar', 'reanudar', 'pausar', 'dependencia', 'leer', 'confirmar', 'observaciones'] as const;
+const actions = [
+  'finalizar',
+  'reanudar',
+  'pausar',
+  'dependencia',
+  'leer',
+  'confirmar',
+  'observaciones',
+  'guardar_verificar',
+] as const;
 type Action = typeof actions[number];
 
 export function accionJornadaDto(input: Input): {accion: Action; datos: Input} {
@@ -31,6 +50,7 @@ export function accionJornadaDto(input: Input): {accion: Action; datos: Input} {
 }
 
 export function observacionesDto(value: unknown): string | null {
+  if (value === null || value === undefined) return null;
   requireValue(typeof value === 'string', 'Escribe las observaciones como texto.');
   const text = value.trim();
   requireValue([...text].length <= 2000 && !text.includes('\0'), 'Usa hasta 2000 caracteres en las observaciones.');

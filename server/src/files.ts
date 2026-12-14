@@ -227,16 +227,23 @@ export class Files {
     const byAsset = new Map(report.lecturas.map(l => [l.equipo_id, l]));
     type Reading = typeof report.lecturas[number];
     function add(status: string, asset: Partial<ReturnType<typeof snapshot>>, reading?: Reading) {
-      const observed = reading?.observado as {piso?: number; nombre?: string} | undefined;
-      results.push([id, report.piso, report.inicio.toISOString(), report.fin?.toISOString(), status,
+      const observed = reading?.observado as {piso?: number | null; nombre?: string | null} | undefined;
+      results.push([id, report.piso ?? 'General', report.inicio.toISOString(), report.fin?.toISOString(), status,
         asset.placa, asset.interno, asset.descripcion, asset.piso, asset.nombre,
-        reading?.codigo, reading?.fecha.toISOString(), observed?.piso, observed?.nombre,
+        reading?.codigo, reading?.fecha.toISOString(), observed?.piso ?? null, observed?.nombre ?? null,
         reading?.novedad, reading?.corregida, reading?.observaciones]);
     }
     if (type !== 'inconsistencias') {
       for (const asset of report.esperados) {
         const reading = byAsset.get(asset.id);
-        if (!reading?.confirmada || type === 'resultados') add(reading?.confirmada ? 'Verificado' : 'Pendiente', asset, reading);
+        const status = !reading?.confirmada
+          ? 'Pendiente'
+          : reading.novedad
+            ? 'Con inconsistencia'
+            : reading.observaciones?.trim()
+              ? 'Con observaciones'
+              : 'Verificado';
+        if (!reading?.confirmada || type === 'resultados') add(status, asset, reading);
       }
     }
     if (type !== 'pendientes') {

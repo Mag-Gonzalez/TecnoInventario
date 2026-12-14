@@ -68,7 +68,7 @@ model Movimiento {
 
 model Jornada {
   id Int @id @default(autoincrement())
-  piso Int
+  piso Int?
   dependencia_id Int?
   dependencia Dependencia? @relation(fields: [dependencia_id], references: [id], onDelete: Restrict)
   inicio DateTime @default(now())

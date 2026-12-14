@@ -28,7 +28,13 @@ export function serialize(e: Asset) {
   };
 }
 
-export async function validateAsset(db: Prisma.TransactionClient, input: Input, previous?: Asset, onlyLocation = false) {
+export async function validateAsset(
+  db: Prisma.TransactionClient,
+  input: Input,
+  previous?: Asset,
+  onlyLocation = false,
+  allowPartialLocation = false,
+) {
   const data: EquipoDto = {};
   if (!onlyLocation) {
     for (const name of Object.keys(textFields) as (keyof typeof textFields)[]) {
@@ -77,10 +83,13 @@ export async function validateAsset(db: Prisma.TransactionClient, input: Input, 
       previous ? 'Se requiere una descripción o placa.' : 'Escribe una descripción para el equipo sin placa.');
   }
   if (onlyLocation || 'piso' in input || 'dependencia' in input) {
-    const {piso: floor, dependencia_id: area} = ubicacionDto(input);
+    const {piso: floor, dependencia_id: area} = ubicacionDto(input, allowPartialLocation);
     if (area !== null) {
       const dep = await db.dependencia.findUnique({where: {id: area}});
-      requireValue(dep?.activa && dep.piso === floor, 'La dependencia debe estar activa y pertenecer al piso.');
+      requireValue(
+        dep?.activa && (dep.piso === null || floor === null || dep.piso === floor),
+        'La dependencia debe estar activa y pertenecer al piso.',
+      );
     }
     requireValue(!previous || previous.activo, 'Equipo dado de baja.');
     if (previous && 'anterior' in input) {

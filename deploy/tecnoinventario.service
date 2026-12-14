@@ -1,0 +1,23 @@
+[Unit]
+Description=TecnoInventario API y Frontend (127.0.0.1:8000)
+After=network.target tecnoinventario-db.service
+Requires=tecnoinventario-db.service
+
+[Service]
+Type=simple
+User=sena
+Group=sena
+WorkingDirectory=/home/sena/Escritorio/tecnoinventario/TecnoInventario/server
+EnvironmentFile=/home/sena/Escritorio/tecnoinventario/TecnoInventario/server/.env
+Environment=NODE_ENV=production
+Environment=APP_ENV=institutional
+Environment=PORT=8000
+Environment=BASE_PATH=/tecnoinventario
+Environment=SERVE_STATIC=true
+ExecStart=/home/sena/.nvm/versions/node/v26.13.1/bin/node /home/sena/Escritorio/tecnoinventario/TecnoInventario/server/dist/src/main.js
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { apiPath } from "./shared";
 
 type Movimiento = {
   id: number;
@@ -21,7 +22,7 @@ export function Historial({ id }: { id: number }) {
     setLoading(true);
     setError(false);
     try {
-      const r = await fetch("/api/equipos/" + id + "/historial/");
+      const r = await fetch(apiPath("/api/equipos/" + id + "/historial/"));
       if (!r.ok) throw Error();
       setRows(await r.json());
     } catch {
@@ -105,7 +106,7 @@ export function Archivos({ onDraft, busy, run, reload, columns }: Props) {
       const form = new FormData();
       form.append("archivo", file);
       if (token) form.append("confirmar", token);
-      const res = await fetch("/api/equipos/importar/", {
+      const res = await fetch(apiPath("/api/equipos/importar/"), {
         method: "POST",
         body: form,
       });
@@ -125,7 +126,7 @@ export function Archivos({ onDraft, busy, run, reload, columns }: Props) {
   }
   function download() {
     void run(async () => {
-      const res = await fetch("/api/equipos/exportar/");
+      const res = await fetch(apiPath("/api/equipos/exportar/"));
       if (!res.ok) throw Error("No se pudo exportar el inventario.");
       const a = document.createElement("a");
       a.href = URL.createObjectURL(await res.blob());

@@ -12,3 +12,5 @@ node_modules/
 dist/
 /server/private/
 /server/coverage/
+*.log
+*.bak

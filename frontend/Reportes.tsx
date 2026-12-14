@@ -1,5 +1,5 @@
 ﻿import { useState } from "react";
-import type { Dep, Equipo } from "./shared";
+import { apiPath, type Dep, type Equipo } from "./shared";
 import { type Jornada, fecha, resultado } from "./Fisico";
 import { Historial } from "./Historial";
 
@@ -45,9 +45,9 @@ export function Reportes({ deps, list }: { deps: Dep[]; list: Jornada[] }) {
           <a
             className="primary p-3 rounded-lg"
             download
-            href={
-              "/api/equipos/exportar/?piso=" + floor + "&dependencia=" + area
-            }
+            href={apiPath(
+              "/api/equipos/exportar/?piso=" + floor + "&dependencia=" + area,
+            )}
           >
             Descargar inventario
           </a>
@@ -68,9 +68,9 @@ export function Reportes({ deps, list }: { deps: Dep[]; list: Jornada[] }) {
                 key={t}
                 download
                 className="active p-3 rounded-lg"
-                href={
-                  "/api/jornadas/" + j.id + "/exportar/?tipo=" + t.toLowerCase()
-                }
+                href={apiPath(
+                  "/api/jornadas/" + j.id + "/exportar/?tipo=" + t.toLowerCase(),
+                )}
               >
                 {t} ↓
               </a>

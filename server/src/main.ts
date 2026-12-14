@@ -5,13 +5,19 @@ import {
 import { NestFactory } from '@nestjs/core';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { Prisma } from '@prisma/client';
-import type { Response } from 'express';
+import type { NextFunction, Request, Response } from 'express';
+import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { Database } from './db';
 import { Inventory } from './inventory';
 import { Rounds } from './rounds';
 import { Files } from './files';
 import { DemoController, InventoryController, RoundsController } from './api';
+
+function normalizeBasePath(raw?: string) {
+  const cleaned = (raw ?? '').trim().replace(/^\/+|\/+$/g, '');
+  return cleaned ? `/${cleaned}` : '';
+}
 
 @Catch()
 class ApiErrors implements ExceptionFilter {
@@ -43,10 +49,23 @@ class AppModule {}
 
 export async function createApp() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {logger: ['error', 'warn']});
+  const basePath = normalizeBasePath(process.env.BASE_PATH);
+  if (basePath) {
+    app.use((req: Request, _res: Response, next: NextFunction) => {
+      if (req.url === basePath) {
+        req.url = '/';
+      } else if (req.url.startsWith(`${basePath}/`) || req.url.startsWith(`${basePath}?`)) {
+        req.url = req.url.slice(basePath.length) || '/';
+      }
+      next();
+    });
+  }
   app.setGlobalPrefix('api');
   app.useGlobalFilters(new ApiErrors());
-  if (app.get(Database).settings.demo) {
-    const distDir = resolve(__dirname, '../../../frontend/dist');
+  const settings = app.get(Database).settings;
+  const distDir = resolve(__dirname, '../../../frontend/dist');
+  const serveStatic = settings.demo || process.env.SERVE_STATIC === 'true' || process.env.NODE_ENV === 'production';
+  if (serveStatic && existsSync(resolve(distDir, 'index.html'))) {
     app.useStaticAssets(distDir);
     app.getHttpAdapter().getInstance().get(/^(?!\/api(?:\/|$)).*/, (_req: unknown, res: Response) => {
       res.sendFile(resolve(distDir, 'index.html'));

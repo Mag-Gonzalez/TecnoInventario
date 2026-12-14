@@ -84,3 +84,19 @@ Puedes abrir las tres instancias en terminales distintas. Usa **Ctrl+C** en la t
 5. Para el levantamiento inicial entra en **Localizar equipos**, indica el piso y, si corresponde, la dependencia. Revisa cada identificación y confirma antes de guardar. En **Inventario físico**, inicia una jornada por piso y cambia la dependencia durante el recorrido si corresponde. **Confirmar presencia** registra la verificación. **Confirmar y corregir ubicación** también cambia la ubicación previa.
 
 La API local conserva el alcance de desarrollo. Para revisar el respaldo histórico, usa la etiqueta Git `checkpoint/pre-typescript-postgresql`.
+
+## Despliegue en producción (subcarpeta + systemd + Tailscale)
+
+Consulta la guía completa en [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+
+Resumen rápido con `Makefile`:
+
+```bash
+make install                     # Instala dependencias fijadas (lockfiles) y genera Prisma Client
+BASE_PATH=/tecnoinventario make build  # Compila backend y frontend con prefijo de subcarpeta
+make test                        # Ejecuta typecheck, lint y pruebas de integración
+make deploy                      # Compila, migra y reinicia el servicio systemd
+make logs                        # Muestra los últimos 50 registros de journalctl
+```
+
+La aplicación escucha exclusivamente en `127.0.0.1:8000` (sin abrir puertos en el firewall) y se publica bajo una subcarpeta (por ejemplo `/tecnoinventario`) mediante `tailscale serve`.

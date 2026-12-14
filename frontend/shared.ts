@@ -44,14 +44,18 @@ export const locationText = (e: Equipo) =>
   [e.piso && "Piso " + e.piso, e.dependencia_nombre]
     .filter(Boolean)
     .join(" · ") || "Pendiente";
+export const basePath = import.meta.env.BASE_URL.replace(/\/+$/, "");
+export const apiPath = (path: string) =>
+  `${basePath}${path.startsWith("/") ? path : "/" + path}`;
 export const url = (code: string) =>
-  "/api/equipos/placa/" + encodeURIComponent(code) + "/";
+  apiPath("/api/equipos/placa/" + encodeURIComponent(code) + "/");
 export async function api<T>(
   path: string,
   method = "GET",
   data?: object,
 ): Promise<T> {
-  const res = await fetch(path, {
+  const target = path.startsWith("/api/") ? apiPath(path) : path;
+  const res = await fetch(target, {
     method,
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(data),

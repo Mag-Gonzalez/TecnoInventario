@@ -45,6 +45,7 @@ import {
   locationText,
   url,
   api,
+  basePath,
   beep,
   sonido,
 } from "./shared";
@@ -1717,7 +1718,7 @@ function AppShell() {
 }
 
 createRoot(document.getElementById("root")!).render(
-  <BrowserRouter>
+  <BrowserRouter basename={basePath || undefined}>
     <AppShell />
   </BrowserRouter>,
 );

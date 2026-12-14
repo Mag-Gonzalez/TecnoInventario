@@ -18,6 +18,7 @@ import {
 } from "./reader";
 import {
   api,
+  apiPath,
   beep,
   locationText,
   money,
@@ -702,7 +703,7 @@ export function Fisico({
             <a
               download
               className="active px-3 py-2 rounded-lg font-semibold inline-flex items-center gap-2"
-              href={`/api/jornadas/${j.id}/exportar/?tipo=resultados`}
+              href={apiPath(`/api/jornadas/${j.id}/exportar/?tipo=resultados`)}
             >
               <FileSpreadsheet size={16} />
               Exportar Excel

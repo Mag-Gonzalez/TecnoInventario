@@ -26,7 +26,7 @@ model Equipo {
   centro String? @db.VarChar(100)
   modulo String? @db.VarChar(100)
   descripcion String? @db.VarChar(255)
-  descripcion_actual String? @db.VarChar(255)
+  descripcion_actual String? @db.VarChar(1000)
   modelo String? @db.VarChar(150)
   serial String? @db.VarChar(150)
   fecha_adquisicion DateTime? @db.Date

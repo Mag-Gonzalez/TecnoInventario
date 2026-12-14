@@ -5,7 +5,7 @@ import { boolean, field, found, Input, piso, requireValue, str } from './validat
 import { EquipoDto, ubicacionDto } from './dto';
 
 export const textFields = {
-  regional: 100, centro: 100, modulo: 100, descripcion: 255, descripcion_actual: 255,
+  regional: 100, centro: 100, modulo: 100, descripcion: 255, descripcion_actual: 1000,
   modelo: 150, serial: 150, marca: 150, bodega: 255,
 } as const;
 export const columns = [

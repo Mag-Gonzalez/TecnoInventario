@@ -38,6 +38,17 @@ npm run seed:demo
 
 El seed institucional usa `server/private/equipos_privados.json`. Si necesitas recrearlo desde el PDF original, instala `poppler-utils` y ejecuta `npm run seed:extract -- "/ruta/al/documento-institucional.pdf"`. El extractor valida cantidad y valor de los bienes individuales. Los campos sin fuente quedan nulos. Repetir el seed conserva los equipos que ya existen. La demo usa 20 equipos ficticios. El PDF, las credenciales, los archivos privados y las exportaciones deben permanecer fuera de Git.
 
+### Importar un listado institucional de texto
+
+Mantén el archivo fuera del repositorio. Pasa la ruta absoluta, la cantidad de equipos y el total esperado con punto decimal. Ejecuta primero la previsualización para comprobar la conciliación y detectar placas existentes.
+
+```bash
+npm run import:institutional -- "/ruta/al/listado.txt" 2 2469.12
+npm run import:institutional -- "/ruta/al/listado.txt" 2 2469.12 --apply
+```
+
+La segunda orden aplica la carga en una sola transacción, exclusivamente en la base institucional. Las placas existentes se omiten y, si difieren de la fuente, se indican los campos en conflicto. La carga deja sin asignar el piso y la dependencia. Aplica las migraciones pendientes con `npm run db:prepare` antes de usar el comando.
+
 ## Uso diario
 
 | Comando | Resultado |

@@ -23,7 +23,8 @@
     "migrate": "node dist/src/migrate.js",
     "seed": "node dist/src/seed.js",
     "test": "npm run build && node --test dist/test/*.test.js",
-    "studio": "npm run build && node dist/src/studio.js"
+    "studio": "npm run build && node dist/src/studio.js",
+    "import:institutional": "npm run build && node dist/src/import-institutional.js"
   },
   "devDependencies": {
     "@types/express": "^5.0.6",

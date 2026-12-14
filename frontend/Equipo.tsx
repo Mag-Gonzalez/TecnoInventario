@@ -100,7 +100,7 @@ export function Editor({
                     maxLength={
                       ["regional", "centro", "modulo", "placa"].includes(k)
                         ? 100
-                        : 255
+                        : k === "descripcion_actual" ? 1000 : 255
                     }
                   />
                   {k === "fecha_adquisicion" && <small>Hasta hoy, hora de Colombia.</small>}

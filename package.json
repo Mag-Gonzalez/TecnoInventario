@@ -17,6 +17,7 @@
     "build": "npm --prefix server run build && npm --prefix frontend run build",
     "studio": "APP_ENV=institutional npm --prefix server run studio",
     "studio:demo": "APP_ENV=demo npm --prefix server run studio",
-    "studio:test": "APP_ENV=test npm --prefix server run studio"
+    "studio:test": "APP_ENV=test npm --prefix server run studio",
+    "import:institutional": "APP_ENV=institutional npm --prefix server run import:institutional"
   }
 }

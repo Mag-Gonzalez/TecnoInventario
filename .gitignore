@@ -1,31 +1,14 @@
-# Python
-__pycache__/
-*.py[cod]
-*.egg-info/
-.venv/
-venv/
-env/
-
-# Django / SQLite (no subir bases de datos reales)
-db.sqlite3
-*.sqlite3
-
-# Entorno / IDE
 .env
+.env.*
+!.env.example
 .vscode/
 .idea/
-
-# Documentos institucionales / datos sensibles
 *.pdf
 *.xlsx
 *.xls
 *.csv
 campos_imagen.jpeg
-
-# Node (etapa futura)
 node_modules/
 dist/
-
-*.sqlite3-*
-/backend/equipos_privados.json
-
+/server/private/
+/server/coverage/

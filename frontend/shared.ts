@@ -12,7 +12,7 @@ export const fields = {
   bodega: "Bodega",
   valor_ingreso: "Valor de ingreso",
 };
-export type Equipo = Record<keyof typeof fields, string> & {
+export type Equipo = Record<keyof typeof fields, string | null> & {
   id: number;
   interno: string;
   activo: boolean;
@@ -39,7 +39,7 @@ export const money = (n: number) =>
     currency: "COP",
     minimumFractionDigits: 2,
   });
-export const located = (e: Equipo) => !!(e.piso && e.dependencia);
+export const located = (e: Equipo) => e.piso !== null;
 export const locationText = (e: Equipo) =>
   [e.piso && "Piso " + e.piso, e.dependencia_nombre]
     .filter(Boolean)

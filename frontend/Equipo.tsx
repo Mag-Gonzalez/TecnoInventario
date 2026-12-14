@@ -41,6 +41,7 @@ export function Editor({
           );
           for (const k of ["placa", "fecha_adquisicion", "valor_ingreso"])
             if (!data[k]) data[k] = null;
+          if (piso && !data.dependencia) data.dependencia = null;
           if (!piso) {
             delete data.piso;
             delete data.dependencia;
@@ -130,12 +131,11 @@ export function Editor({
                 name="dependencia"
                 key={piso}
                 disabled={!piso}
-                required={!!piso}
                 defaultValue={
                   initial.piso === Number(piso) ? initial.dependencia || "" : ""
                 }
               >
-                <option value="">Seleccionar</option>
+                <option value="">Sin dependencia</option>
                 {deps
                   .filter((d) => d.activa && d.piso === Number(piso))
                   .map((d) => (

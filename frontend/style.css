@@ -692,3 +692,48 @@ input[readonly] {
     font-size: 11px;
   }
 }
+
+.operations {
+  display: grid;
+  gap: 1rem;
+}
+.operations h2 {
+  font-size: clamp(1.55rem, 4vw, 2.15rem);
+}
+.operation-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: .75rem;
+}
+.operation {
+  border: 1px solid #cfe2d6;
+  background: white;
+  color: #16462d;
+  padding: 1.1rem;
+  text-align: left;
+  transition: background-color .15s, border-color .15s;
+}
+.operation:hover {
+  border-color: #5b9a76;
+  background: #edf8f1;
+}
+.operation-primary {
+  background: #14633d;
+  color: white;
+  gap: 1rem;
+}
+.operation-primary:hover {
+  background: #104f32;
+}
+.operation-primary span {
+  flex: 1;
+}
+.operation-primary strong, .operation-primary small {
+  display: block;
+}
+.operation-primary strong {
+  font-size: 1.3rem;
+}
+@media (prefers-reduced-motion: reduce) {
+  .operation { transition: none; }
+}

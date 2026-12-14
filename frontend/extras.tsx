@@ -113,7 +113,7 @@ export function Archivos({ onDraft, busy, run, reload, columns }: Props) {
       if (!res.ok || !result) {
         setPreview(undefined);
         throw Error(
-          result?.[0] ||
+          result?.[0] || result?.non_field_errors?.[0] ||
             "No se pudo importar. Revisa la conexión y el archivo.",
         );
       }

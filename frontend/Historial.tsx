@@ -9,6 +9,7 @@ type Evento = {
   equipo__interno: string;
   anterior: Valores;
   nuevo: Valores;
+  observaciones?: string;
 };
 function datos(d: Valores) {
   return Object.entries(d)
@@ -72,6 +73,7 @@ export function Historial({ id, limit }: { id?: number; limit?: number }) {
                 <p>Antes · {datos(x.anterior)}</p>
               )}
               <div>{datos(x.nuevo)}</div>
+              {x.observaciones && <p className="whitespace-pre-wrap break-words"><strong>Observaciones:</strong> {x.observaciones}</p>}
             </div>
           ))
       )}

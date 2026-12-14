@@ -1,3 +1,4 @@
+import { normalizeCode, readerKey } from "./reader";
 import { useState, useRef, useEffect } from "react";
 import { ScanBarcode, Tag, CheckCircle2, ArrowRight } from "lucide-react";
 import { fields, money } from "./shared";
@@ -253,8 +254,9 @@ export function Ingreso({
     requestAnimationFrame(() => input.current?.focus());
   }
   function lookup(preapproved = false) {
-    if (!code.trim() || busy) return;
-    if (code.trim().includes("/") || [".", ".."].includes(code.trim())) {
+    const reading = normalizeCode(code);
+    if (!reading || busy) return;
+    if (reading.includes("/") || [".", ".."].includes(reading)) {
       beep("error");
       input.current?.select();
       void run(async () => {
@@ -264,15 +266,15 @@ export function Ingreso({
     }
     void run(async () => {
       setFound(undefined);
-      const r = await fetch(url(code.trim()));
+      const r = await fetch(url(reading));
       if (r.status === 404) {
-        if (code.trim().toUpperCase().startsWith("TEC-"))
+        if (reading.toUpperCase().startsWith("TEC-"))
           throw Error(
             "Código interno inexistente. Usa Equipo sin placa para generar uno nuevo.",
           );
         beep("ok");
-        if (preapproved) setDraft({ placa: code.trim() });
-        else setUnknown(code.trim());
+        if (preapproved) setDraft({ placa: reading });
+        else setUnknown(reading);
         return;
       }
       if (!r.ok) throw Error("No se pudo consultar la placa.");
@@ -546,7 +548,8 @@ export function Ingreso({
                       readOnly={busy}
                       value={code}
                       onChange={(e) => setCode(e.target.value)}
-                      placeholder="Escanear y pulsar Enter"
+                      placeholder="Escanear o escribir la placa"
+                      onKeyDown={event => readerKey(event, () => lookup())}
                     />
                   </label>
                   <button className="primary" disabled={busy || !code.trim()}>

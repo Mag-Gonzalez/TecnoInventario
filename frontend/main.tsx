@@ -1,3 +1,4 @@
+import { normalizeCode, readerKey, type Terminator } from "./reader";
 import {
   Menu,
   ArrowLeft,
@@ -45,7 +46,7 @@ import {
   url,
   api,
 } from "./shared";
-function Home({ items, scan }: { items: Equipo[]; scan: () => void }) {
+function Home({ items }: { items: Equipo[] }) {
   const count = items.length,
     done = items.filter(located).length,
     percent = count ? Math.round((done / count) * 100) : 0;
@@ -94,7 +95,7 @@ function Home({ items, scan }: { items: Equipo[]; scan: () => void }) {
               <b>
                 {done} de {count} equipos
               </b>
-              <p>Con piso y dependencia</p>
+              <p>Con piso asignado</p>
             </div>
           </div>
         </article>
@@ -121,11 +122,6 @@ function Home({ items, scan }: { items: Equipo[]; scan: () => void }) {
           })}
         </article>
       </div>
-      <button className="primary" onClick={scan}>
-        <ScanBarcode />
-        Escanear equipo
-        <ArrowRight size={18} />
-      </button>
     </>
   );
 }
@@ -169,6 +165,9 @@ function App() {
   const input = useRef<HTMLInputElement>(null),
     lock = useRef(false);
   const [batch, setBatch] = useState(false);
+  const [roundCode, setRoundCode] = useState("");
+  const [diagnostic, setDiagnostic] = useState<{code: string; terminator: Terminator; result: string}>();
+  const previousRead = useRef({code: "", at: 0});
   const [repeat, setRepeat] = useState(false);
   const seen = useRef(new Set<string>());
   const dirty =
@@ -285,6 +284,7 @@ function App() {
     clear();
     setUnknown("");
     setSession(undefined);
+    setRoundCode("");
     setPanel(false);
     choose();
     if (i !== 1) {
@@ -386,16 +386,17 @@ function App() {
               ? "editor"
               : action === "Etiqueta"
                 ? "labels"
-                : "move",
+                : action === "Historial" ? "asset-history" : "move",
           )
           ?.scrollIntoView({ block: "start" });
     });
   }
-  function log(label: string) {
+  function log(label: string, raw: string, terminator: Terminator) {
+    setDiagnostic({code: raw, terminator, result: label});
     setActivity((prev) =>
       [
         {
-          code: code.trim(),
+          code: normalizeCode(raw),
           time: new Date().toLocaleTimeString("es-CO"),
           label,
         },
@@ -403,38 +404,49 @@ function App() {
       ].slice(0, 8),
     );
   }
-  function search() {
-    if (!code.trim() || busy || !discard()) return;
-    if ([".", ".."].includes(code.trim()) || code.includes("/")) {
+  function search(terminator: Terminator = "Manual", raw = code) {
+    const reading = normalizeCode(raw);
+    if (!reading || lock.current || busy || !discard()) return;
+    const report = (result: string) => log(result, raw, terminator);
+    if ((terminator === "Tab" || terminator === "Enter") &&
+        previousRead.current.code === reading && Date.now() - previousRead.current.at < 500) {
+      report("Lectura consecutiva omitida");
+      setCode("");
+      return;
+    }
+    previousRead.current = {code: reading, at: Date.now()};
+    if ([".", ".."].includes(reading) || reading.includes("/") || [...reading].length > 100) {
       beep("error");
       setError("Código inválido.");
+      report("Código inválido");
       input.current?.select();
       return;
     }
-    if (batch && (!floor || !dep)) {
-      setError("Selecciona primero el piso y la dependencia.");
+    if (batch && !floor) {
+      setError("Selecciona primero el piso.");
+      report("Falta el piso de destino");
       return;
     }
     void run(async () => {
       choose();
       setUnknown("");
-      const response = await fetch(url(code.trim())).catch((err) => {
-        log("Sin conexión");
+      const response = await fetch(url(reading)).catch((err) => {
+        report("Sin conexión");
         throw err;
       });
       if (response.status === 404) {
-        setUnknown(code.trim());
-        log("Sin registro");
+        setUnknown(reading);
+        report("Sin registro");
         beep("warn");
         setCode("");
         return;
       }
       if (!response.ok) {
-        log("Error");
+        report("Error");
         throw Error("No se pudo consultar el código. Intenta nuevamente.");
       }
       const e: Equipo = await response.json();
-      log(
+      report(
         (!e.activo
           ? "Baja · "
           : seen.current.has(e.interno)
@@ -451,10 +463,9 @@ function App() {
     }, true);
   }
   function save(e: Equipo) {
-    if (lock.current || !floor || !dep || !dirty || edit) return;
+    if (lock.current || !floor || (!batch && !dep) || !dirty || edit) return;
     const target = deps.find((d) => String(d.id) === dep);
     if (
-      !target ||
       !confirm(
         "¿Confirmar ubicación de la placa " +
           (e.placa || e.interno) +
@@ -462,8 +473,7 @@ function App() {
           locationText(e) +
           "\nA: Piso " +
           floor +
-          " · " +
-          target.nombre,
+          (target ? " · " + target.nombre : " · Sin dependencia"),
       )
     )
       return;
@@ -474,7 +484,7 @@ function App() {
         {
           anterior: [e.piso, e.dependencia],
           piso: Number(floor),
-          dependencia: Number(dep),
+          dependencia: Number(dep) || null,
         },
       );
       setItems(items.map((x) => (x.id === updated.id ? updated : x)));
@@ -588,9 +598,9 @@ function App() {
         </select>
       </label>
       <label className="flex-1">
-        Dependencia
+        {batch ? "Dependencia (opcional)" : "Dependencia"}
         <select
-          required
+          required={!batch}
           disabled={busy || !deps.length}
           value={dep}
           onChange={(ev) => {
@@ -598,7 +608,7 @@ function App() {
             setDep(ev.target.value);
           }}
         >
-          <option value="">Seleccionar</option>
+          <option value="">{batch ? "Sin dependencia" : "Seleccionar"}</option>
           {options.filter(
             (_, i) => deps[i].activa && deps[i].piso === Number(floor),
           )}
@@ -776,6 +786,7 @@ function App() {
         {ready && page === 6 && (
           <Fisico
             id={session}
+            initialCode={roundCode}
             setId={setSession}
             list={jornadas}
             update={(j) =>
@@ -840,7 +851,7 @@ function App() {
                             : "Equipo encontrado"
                           : "Esperando lectura"}
                 </h2>
-                <p>Escanea con el lector o escribe el código y pulsa Enter.</p>
+                <p>Escanea o escribe el código. Confirma con Enter, Tab o Buscar.</p>
               </div>
             </div>
             <label className="flex gap-2 items-center mb-4">
@@ -859,14 +870,15 @@ function App() {
                   input.current?.focus();
                 }}
               />
-              Escaneo consecutivo
+              Levantamiento inicial · Escaneo consecutivo
             </label>
             {batch && (
               <div className="flex gap-3 mb-4 flex-wrap items-end">
                 {destination}
+                <p role="status">{items.filter(e => e.activo && e.piso).length} localizados · {items.filter(e => e.activo && !e.piso).length} pendientes</p>
                 <button
                   className="active"
-                  disabled={busy || !floor || !dep}
+                  disabled={busy || !floor}
                   onClick={() => input.current?.focus()}
                 >
                   Ir al lector
@@ -894,6 +906,7 @@ function App() {
                   readOnly={busy}
                   maxLength={100}
                   placeholder="Escanear o escribir código"
+                  onKeyDown={(event) => readerKey(event, search)}
                   value={code}
                   onChange={(ev) => {
                     clear();
@@ -924,17 +937,24 @@ function App() {
         {!ready && !busy && <button onClick={load}>Reintentar</button>}
         {ready && page === 0 && (
           <>
-            <div className="flex gap-3 flex-wrap">
-              <button className="active" onClick={() => navigate(4)}>
-                Registrar equipo
+            <section className="operations">
+              <h2>¿Qué necesitas hacer hoy?</h2>
+              <button className="operation operation-primary" onClick={() => navigate(1)}>
+                <ScanBarcode size={38} />
+                <span><strong>Escanear un equipo</strong><small>Lee una placa o un código interno para decidir qué hacer.</small></span>
+                <ArrowRight aria-hidden="true" />
               </button>
-              <button className="active" onClick={() => navigate(6)}>
-                Inventario físico por piso
-              </button>
-            </div>
+              <div className="operation-grid">
+                {[
+                  {label: "Recibir nuevos equipos", icon: PlusCircle, action: () => navigate(4)},
+                  {label: "Localizar equipos", icon: MapPin, action: () => { navigate(1); setBatch(true); }},
+                  {label: "Realizar inventario físico", icon: ClipboardCheck, action: () => navigate(6)},
+                  {label: "Consultar y gestionar bienes", icon: Boxes, action: () => navigate(2)},
+                ].map(({label, icon: Icon, action}) => <button key={label} className="operation" onClick={action}><Icon />{label}</button>)}
+              </div>
+            </section>
             <Home
               items={items.filter((e) => e.activo)}
-              scan={() => navigate(1)}
             />
             <Resumen items={items} deps={deps} list={jornadas} go={navigate} />
           </>
@@ -968,6 +988,25 @@ function App() {
               <button onClick={back}>Cancelar</button>
             </div>
           </article>
+        )}
+        {page === 1 && (
+          <details className="activity">
+            <summary>Diagnóstico del lector</summary>
+            <p>Recibe entradas de teclado HID o manuales.</p>
+            {diagnostic && <dl className="grid grid-cols-2 gap-2">
+              <dt>Código recibido</dt><dd className="break-all">{diagnostic.code}</dd>
+              <dt>Longitud</dt><dd>{[...diagnostic.code].length}</dd>
+              <dt>Terminador</dt><dd>{diagnostic.terminator}</dd>
+              <dt>Resultado</dt><dd>{diagnostic.result}</dd>
+            </dl>}
+            {demo && <div className="actions">
+              <button disabled={busy || !items.length} onClick={() => {
+                const sample = items.find(e => e.activo);
+                if (sample) search("Simulador", sample.placa || sample.interno);
+              }}>Simular equipo registrado</button>
+              <button disabled={busy} onClick={() => search("Simulador", "SIMULACION-SIN-REGISTRO")}>Simular código desconocido</button>
+            </div>}
+          </details>
         )}
         {page === 1 && activity.length > 0 && (
           <details className="activity" open={!selected}>
@@ -1021,6 +1060,18 @@ function App() {
                     >
                       Consultar registro
                     </button>
+                    <button disabled={busy} onClick={() => detail(selected, "Editar")}>Editar equipo</button>
+                    <button disabled={busy} onClick={() => detail(selected, "Etiqueta")}>Consultar etiqueta</button>
+                    <button disabled={busy} onClick={() => detail(selected, "Historial")}>Consultar historial</button>
+                    {selected.activo && jornadas.some(j => !j.fin && !j.pausada) &&
+                      <button disabled={busy} onClick={() => {
+                        if (!discard()) return;
+                        const active = jornadas.filter(j => !j.fin && !j.pausada);
+                        const target = active.find(j => j.piso === selected.piso);
+                        navigate(6, undefined, true);
+                        setSession((target ?? (active.length === 1 ? active[0] : undefined))?.id);
+                        setRoundCode(selected.placa || selected.interno);
+                      }}>Verificar en jornada</button>}
                     {!batch && selected.activo && (
                       <button
                         onClick={() =>
@@ -1029,7 +1080,7 @@ function App() {
                             ?.focus()
                         }
                       >
-                        Editar ubicación
+                        {selected.piso ? "Trasladar equipo" : "Asignar ubicación"}
                       </button>
                     )}
                   </div>
@@ -1048,7 +1099,7 @@ function App() {
                 <button
                   className="primary"
                   disabled={
-                    edit || !selected.activo || busy || !dirty || !floor || !dep
+                    edit || !selected.activo || busy || !dirty || !floor || (!batch && !dep)
                   }
                 >
                   {batch ? "Confirmar ubicación" : "Guardar ubicación"}
@@ -1145,13 +1196,13 @@ function App() {
               />
             )}
             {page === 2 && <Labels single items={[selected]} />}
-            {page === 2 && (
-              <Eventos key={JSON.stringify(selected)} id={selected.id} />
-            )}
-            <Historial
-              key={[selected.id, selected.piso, selected.dependencia].join("-")}
-              id={selected.id}
-            />
+            <section id="asset-history" className="space-y-5">
+              {page === 2 && <Eventos key={JSON.stringify(selected)} id={selected.id} />}
+              <Historial
+                key={[selected.id, selected.piso, selected.dependencia].join("-")}
+                id={selected.id}
+              />
+            </section>
           </>
         )}
         {ready && page === 2 && !selected && (

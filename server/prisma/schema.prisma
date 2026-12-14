@@ -1,0 +1,102 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Dependencia {
+  id Int @id @default(autoincrement())
+  nombre String @unique @db.VarChar(255)
+  piso Int?
+  activa Boolean @default(true)
+  equipos Equipo[]
+  jornadas Jornada[]
+}
+
+model Equipo {
+  id Int @id @default(autoincrement())
+  placa String? @unique @db.VarChar(100)
+  interno String? @unique @db.VarChar(32)
+  activo Boolean @default(true)
+  ingreso DateTime @default(now())
+  regional String? @db.VarChar(100)
+  centro String? @db.VarChar(100)
+  modulo String? @db.VarChar(100)
+  descripcion String? @db.VarChar(255)
+  descripcion_actual String? @db.VarChar(255)
+  modelo String? @db.VarChar(150)
+  serial String? @db.VarChar(150)
+  fecha_adquisicion DateTime? @db.Date
+  marca String? @db.VarChar(150)
+  bodega String? @db.VarChar(255)
+  valor_ingreso Decimal? @db.Decimal(14, 2)
+  piso Int?
+  dependencia_id Int?
+  dependencia Dependencia? @relation(fields: [dependencia_id], references: [id], onDelete: Restrict)
+  eventos Evento[]
+  movimientos Movimiento[]
+  lecturas Lectura[]
+  @@index([piso, activo])
+  @@index([dependencia_id])
+}
+
+model Evento {
+  id Int @id @default(autoincrement())
+  equipo_id Int
+  equipo Equipo @relation(fields: [equipo_id], references: [id], onDelete: Restrict)
+  fecha DateTime @default(now())
+  tipo String @db.VarChar(60)
+  anterior Json @default("{}")
+  nuevo Json @default("{}")
+  @@index([equipo_id, fecha])
+}
+
+model Movimiento {
+  id Int @id @default(autoincrement())
+  equipo_id Int
+  equipo Equipo @relation(fields: [equipo_id], references: [id], onDelete: Restrict)
+  fecha DateTime @default(now())
+  piso_anterior Int?
+  piso_nuevo Int?
+  dependencia_anterior String @db.VarChar(255)
+  dependencia_nueva String @db.VarChar(255)
+  @@index([equipo_id, fecha])
+}
+
+model Jornada {
+  id Int @id @default(autoincrement())
+  piso Int
+  dependencia_id Int?
+  dependencia Dependencia? @relation(fields: [dependencia_id], references: [id], onDelete: Restrict)
+  inicio DateTime @default(now())
+  fin DateTime?
+  pausada Boolean @default(false)
+  esperados Json @default("[]")
+  lecturas Lectura[]
+  @@index([dependencia_id])
+}
+
+model Lectura {
+  id Int @id @default(autoincrement())
+  jornada_id Int
+  jornada Jornada @relation(fields: [jornada_id], references: [id], onDelete: Restrict)
+  equipo_id Int?
+  equipo Equipo? @relation(fields: [equipo_id], references: [id], onDelete: Restrict)
+  codigo String @db.VarChar(100)
+  fecha DateTime @default(now())
+  registrado Json @default("{}")
+  observado Json
+  novedad String @default("") @db.VarChar(60)
+  confirmada Boolean @default(false)
+  corregida Boolean @default(false)
+  observaciones String? @db.VarChar(2000)
+  @@unique([jornada_id, equipo_id])
+}
+
+model Instalacion {
+  id Int @id @default(1)
+  entorno String @db.VarChar(20)
+}

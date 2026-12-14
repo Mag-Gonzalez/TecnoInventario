@@ -1,3 +1,4 @@
+import { normalizeCode, readerKey } from "./reader";
 import { useState, useRef, useEffect } from "react";
 import { beep, api, money, type Equipo, type Dep } from "./shared";
 type Ficha = {
@@ -6,8 +7,8 @@ type Ficha = {
   interno: string;
   descripcion: string;
   piso: number;
-  nombre: string;
-  dependencia: number;
+  nombre: string | null;
+  dependencia: number | null;
 };
 type Lectura = {
   id: number;
@@ -18,12 +19,13 @@ type Lectura = {
   observado: Ficha;
   confirmada: boolean;
   corregida: boolean;
+  observaciones: string | null;
   adicional: boolean;
 };
 export type Jornada = {
   id: number;
   piso: number;
-  dependencia: number;
+  dependencia: number | null;
   inicio: string;
   fin: string | null;
   pausada: boolean;
@@ -48,10 +50,11 @@ export const resultado = (j: Jornada) =>
   " · Inconsistencias " +
   j.inconsistencias;
 function lugar(e: Partial<Ficha>) {
-  return e.piso ? "Piso " + e.piso + " · " + e.nombre : "Sin ubicación";
+  return e.piso ? "Piso " + e.piso + (e.nombre ? " · " + e.nombre : "") : "Sin ubicación";
 }
 type Props = {
   id?: number;
+  initialCode: string;
   setId: (v?: number) => void;
   items: Equipo[];
   deps: Dep[];
@@ -62,8 +65,30 @@ type Props = {
   create: (code: string) => void;
   refresh: () => Promise<void>;
 };
+function ObservationField({value, change, disabled}: {
+  value: string;
+  change: (value: string) => void;
+  disabled: boolean;
+}) {
+  return (
+    <label className="block">
+      Observaciones (opcional)
+      <textarea
+        className="mt-1 block w-full rounded-lg border border-gray-300 bg-white p-2"
+        placeholder="Daños, accesorios faltantes o problemas de identificación"
+        rows={2}
+        maxLength={2000}
+        value={value}
+        disabled={disabled}
+        onChange={event => change(event.target.value)}
+      />
+    </label>
+  );
+}
+
 export function Fisico({
   id,
+  initialCode,
   setId,
   items,
   deps,
@@ -75,12 +100,16 @@ export function Fisico({
   refresh,
 }: Props) {
   const [only, setOnly] = useState(false),
-    [code, setCode] = useState(""),
+    [code, setCode] = useState(initialCode),
     [current, setCurrent] = useState<number>(),
     [status, setStatus] = useState("");
+  const [withNotes, setWithNotes] = useState(false);
+  const [draftNote, setDraftNote] = useState("");
+  const [editNote, setEditNote] = useState<{id: number; text: string}>();
   const input = useRef<HTMLInputElement>(null);
   const j = list.find((x) => x.id === id);
   const l = j?.lecturas.find((x) => x.id === current);
+  const visibleReadings = j?.lecturas.filter(x => (!only || x.novedad) && (!withNotes || x.observaciones)) ?? [];
   function focus() {
     requestAnimationFrame(() => {
       input.current?.focus();
@@ -91,7 +120,10 @@ export function Fisico({
   function select(value?: number) {
     setId(value);
     setOnly(false);
-    setCode("");
+    setWithNotes(false);
+    setDraftNote("");
+    setEditNote(undefined);
+    setCode(value ? initialCode : "");
     const session = list.find((x) => x.id === value);
     setCurrent(
       session?.lecturas.find(
@@ -104,6 +136,7 @@ export function Fisico({
   function send(accion: string, data: object = {}) {
     if (busy) return;
     if (accion === "leer") {
+      setDraftNote("");
       setCurrent(undefined);
       setStatus("");
     }
@@ -139,6 +172,8 @@ export function Fisico({
           window.scrollTo(0, 0);
         }
         setId(r.id);
+        setDraftNote("");
+        if (accion === "observaciones") setEditNote(undefined);
         setCurrent(r.lectura);
         setCode("");
         setStatus(
@@ -146,6 +181,8 @@ export function Fisico({
             ? "Lectura repetida · sin duplicar"
             : accion === "confirmar"
               ? "Presencia verificada"
+              : accion === "observaciones"
+              ? "Observaciones guardadas"
               : accion === "leer"
                 ? "Lectura encontrada"
                 : "",
@@ -211,22 +248,20 @@ export function Fisico({
                   >
                     Abrir jornada {abierta.pausada ? "pausada" : "activa"}
                   </button>
-                ) : options(p).length ? (
+                ) : (
                   <form
                     onSubmit={(ev) => {
                       ev.preventDefault();
                       send("iniciar", {
                         piso: p,
-                        dependencia: Number(
-                          new FormData(ev.currentTarget).get("area"),
-                        ),
+                        dependencia: Number(new FormData(ev.currentTarget).get("area")) || null,
                       });
                     }}
                   >
                     <label className="flex-1">
-                      Dependencia inicial
-                      <select required name="area">
-                        <option value="">Seleccionar</option>
+                      Dependencia inicial (opcional)
+                      <select name="area">
+                        <option value="">Todo el piso</option>
                         {options(p)}
                       </select>
                     </label>
@@ -234,8 +269,6 @@ export function Fisico({
                       Iniciar jornada
                     </button>
                   </form>
-                ) : (
-                  <p>Registra una dependencia del piso para iniciar.</p>
                 )}
                 {ultima?.fin ? (
                   <p>
@@ -338,19 +371,19 @@ export function Fisico({
           <form
             onSubmit={(ev) => {
               ev.preventDefault();
-              if (code.trim()) send("leer", { codigo: code.trim() });
+              if (normalizeCode(code)) send("leer", { codigo: normalizeCode(code) });
             }}
           >
             <label>
               Dependencia actual
               <select
-                value={j.dependencia}
+                value={j.dependencia ?? ""}
                 disabled={busy}
                 onChange={(ev) =>
-                  send("dependencia", { dependencia: Number(ev.target.value) })
+                  send("dependencia", { dependencia: Number(ev.target.value) || null })
                 }
               >
-                <option value="">Seleccionar</option>
+                <option value="">Todo el piso</option>
                 {options(j.piso)}
               </select>
             </label>
@@ -360,6 +393,7 @@ export function Fisico({
                 autoComplete="off"
                 ref={input}
                 placeholder="Esperando lectura"
+                onKeyDown={event => readerKey(event, () => send("leer", {codigo: normalizeCode(event.currentTarget.value)}))}
                 maxLength={100}
                 value={code}
                 readOnly={busy}
@@ -380,7 +414,7 @@ export function Fisico({
               </h2>
               {l.novedad && <b className="text-amber-800">{l.novedad}</b>}
               <p>
-                Registro: {lugar(l.registrado)} · Observación:{" "}
+                Registro: {lugar(l.registrado)} · Ubicación observada:{" "}
                 {lugar(l.observado)}
               </p>
               {l.novedad === "Desconocido" ? (
@@ -392,35 +426,38 @@ export function Fisico({
               ) : l.confirmada ? (
                 <p>Verificado {l.adicional ? "· Adicional" : ""}</p>
               ) : (
-                <div className="flex gap-3 flex-wrap">
-                  <button
-                    className="primary"
-                    disabled={busy}
-                    onClick={() => send("confirmar", { lectura: l.id })}
-                  >
-                    Confirmar presencia
-                  </button>
-                  {l.novedad && (
+                <>
+                  <ObservationField value={draftNote} change={setDraftNote} disabled={busy} />
+                  <div className="flex gap-3 flex-wrap">
                     <button
-                      className="active"
+                      className="primary"
                       disabled={busy}
-                      onClick={() => {
-                        if (
-                          confirm(
-                            "¿Verificar " +
-                              l.codigo +
-                              " y cambiar su ubicación a " +
-                              lugar(l.observado) +
-                              "?",
-                          )
-                        )
-                          send("confirmar", { lectura: l.id, corregir: true });
-                      }}
+                      onClick={() => send("confirmar", { lectura: l.id, observaciones: draftNote })}
                     >
-                      Confirmar y corregir ubicación
+                      Confirmar presencia
                     </button>
-                  )}
-                </div>
+                    {l.novedad && (
+                      <button
+                        className="active"
+                        disabled={busy}
+                        onClick={() => {
+                          if (
+                            confirm(
+                              "¿Verificar " +
+                                l.codigo +
+                                " y cambiar su ubicación a " +
+                                lugar(l.observado) +
+                                "?",
+                            )
+                          )
+                            send("confirmar", { lectura: l.id, corregir: true, observaciones: draftNote });
+                        }}
+                      >
+                        Confirmar y corregir ubicación
+                      </button>
+                    )}
+                  </div>
+                </>
               )}
             </div>
           )}
@@ -436,14 +473,20 @@ export function Fisico({
           >
             {only ? "Ver todas" : "Solo inconsistencias"} ({j.inconsistencias})
           </button>
+          <button
+            aria-pressed={withNotes}
+            className={withNotes ? "active" : ""}
+            onClick={() => setWithNotes(!withNotes)}
+          >
+            Solo con observaciones ({j.lecturas.filter(x => x.observaciones).length})
+          </button>
         </div>
         {!j.lecturas.length && (
           <p>Escanea un equipo para comenzar la verificación.</p>
         )}
         {only && !j.inconsistencias && <p>Sin inconsistencias registradas.</p>}
-        {j.lecturas
-          .filter((x) => !only || x.novedad)
-          .map((x) => (
+        {withNotes && !visibleReadings.length && <p>Sin lecturas con observaciones en este filtro.</p>}
+        {visibleReadings.map((x) => (
             <div key={x.id} className="py-2 border-b border-gray-100">
               <b>
                 {x.codigo} · {x.registrado.descripcion} ·{" "}
@@ -458,6 +501,25 @@ export function Fisico({
               <p>
                 {fecha(x.fecha)} · {lugar(x.registrado)} → {lugar(x.observado)}
               </p>
+              {x.observaciones && <p className="whitespace-pre-wrap break-words"><strong>Observaciones:</strong> {x.observaciones}</p>}
+              {!j.fin && !j.pausada && x.confirmada && (
+                editNote?.id === x.id ? (
+                  <form className="block mt-2" onSubmit={event => {
+                    event.preventDefault();
+                    send("observaciones", {lectura: x.id, observaciones: editNote.text});
+                  }}>
+                    <ObservationField value={editNote.text} disabled={busy} change={text => setEditNote({id: x.id, text})} />
+                    <div className="actions">
+                      <button className="primary" disabled={busy}>Guardar observaciones</button>
+                      <button type="button" disabled={busy} onClick={() => setEditNote(undefined)}>Cancelar</button>
+                    </div>
+                  </form>
+                ) : (
+                  <button disabled={busy} onClick={() => setEditNote({id: x.id, text: x.observaciones ?? ""})}>
+                    {x.observaciones ? "Editar observaciones" : "Añadir observaciones"}
+                  </button>
+                )
+              )}
               {!j.fin &&
                 !j.pausada &&
                 !x.confirmada &&
@@ -465,6 +527,7 @@ export function Fisico({
                   <button
                     disabled={busy}
                     onClick={() => {
+                      setDraftNote("");
                       setCurrent(x.id);
                       setStatus("Lectura pendiente");
                       setCode("");

@@ -1,0 +1,22 @@
+{
+  "name": "tecnoinventario",
+  "private": true,
+  "scripts": {
+    "setup": "npm ci --prefix server && npm ci --prefix frontend && npm run db:generate",
+    "db:generate": "npm --prefix server run generate",
+    "db:local": "cd server && node private/postgres-tools/start.mjs",
+    "db:prepare": "npm --prefix server run build && npm --prefix server run migrate && APP_ENV=demo npm --prefix server run migrate",
+    "seed": "npm --prefix server run seed -- institutional",
+    "seed:demo": "APP_ENV=demo npm --prefix server run seed -- demo",
+    "seed:extract": "npm --prefix server run seed -- extract",
+    "dev": "npm --prefix server run build && node scripts/dev.ts",
+    "demo": "npm run build && APP_ENV=demo npm --prefix server start",
+    "lint": "npm --prefix server run lint",
+    "typecheck": "npm --prefix server run typecheck && npm --prefix frontend run typecheck && server/node_modules/.bin/tsc --noEmit --strict --skipLibCheck --target es2022 --module node16 --typeRoots server/node_modules/@types scripts/dev.ts",
+    "test": "npm --prefix server run build && APP_ENV=test npm --prefix server run migrate && npm --prefix server test",
+    "build": "npm --prefix server run build && npm --prefix frontend run build",
+    "studio": "APP_ENV=institutional npm --prefix server run studio",
+    "studio:demo": "APP_ENV=demo npm --prefix server run studio",
+    "studio:test": "APP_ENV=test npm --prefix server run studio"
+  }
+}

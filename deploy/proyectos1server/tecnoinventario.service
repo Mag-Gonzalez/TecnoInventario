@@ -1,0 +1,22 @@
+[Unit]
+Description=TecnoInventario API y Frontend en proyectos1server (127.0.0.1:8020)
+After=network.target postgresql.service
+
+[Service]
+Type=simple
+User=proyectos1
+Group=proyectos1
+WorkingDirectory=/home/proyectos1/apps/inventario/server
+EnvironmentFile=/home/proyectos1/apps/inventario/server/.env
+Environment=NODE_ENV=production
+Environment=APP_ENV=institutional
+Environment=PORT=8020
+Environment=BASE_PATH=/inventario
+Environment=SERVE_STATIC=true
+ExecStart=/usr/bin/env node /home/proyectos1/apps/inventario/server/dist/src/main.js
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

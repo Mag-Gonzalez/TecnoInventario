@@ -1057,7 +1057,6 @@ function AppShell() {
                   autoFocus
                   autoComplete="off"
                   ref={input}
-                  required
                   readOnly={busy}
                   maxLength={100}
                   placeholder="Ingresa o escanea la placa"

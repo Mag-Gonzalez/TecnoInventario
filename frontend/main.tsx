@@ -27,8 +27,8 @@ import { Reportes, Resumen } from "./Reportes";
 import { Historial as Eventos } from "./Historial";
 import { Fisico, type Jornada } from "./Fisico";
 import { Ingreso, Labels } from "./Ingreso";
-import { Archivos, Historial } from "./extras";
-import { Editor } from "./Equipo";
+import { Archivos } from "./extras";
+import { AssetSheet } from "./AssetSheet";
 import {
   fields,
   type Equipo,
@@ -242,13 +242,26 @@ function AppShell() {
   const accepted = page === 4 ? searchParams.get("confirmado") === "1" : false;
   const roundCode = page === 6 ? (searchParams.get("codigo") ?? "") : "";
 
-  // Selected equipment: in /equipos/:id derived from URL; in /escaner derived from scanned state
+  // Exact match detection in Gestión de equipos (/equipos)
+  const trimmedQuery = query.trim();
+  const exactMatch =
+    page === 2 && routeAssetId === undefined && trimmedQuery.length > 0
+      ? items.find(
+          (e) =>
+            (e.placa !== null && e.placa.toLowerCase() === trimmedQuery.toLowerCase()) ||
+            e.interno.toLowerCase() === trimmedQuery.toLowerCase(),
+        )
+      : undefined;
+
+  // Selected equipment: in /equipos/:id derived from URL; in /equipos derived from exactMatch; in /escaner derived from scanned state
   const selected =
     page === 2 && routeAssetId !== undefined
       ? items.find((x) => x.id === routeAssetId)
-      : page === 1
-        ? scanned
-        : undefined;
+      : page === 2 && exactMatch
+        ? exactMatch
+        : page === 1
+          ? scanned
+          : undefined;
 
   // Sync location form state when selected equipment changes
   useEffect(() => {
@@ -1166,226 +1179,66 @@ function AppShell() {
             </button>
           </article>
         )}
-        {selected && (
-          <>
-            <article>
-              <div className="flex justify-between flex-wrap gap-2">
-                <h2>
-                  {selected.placa || "Sin placa"} · {selected.interno}
-                </h2>
-                <b>Ubicación actual · {locationText(selected)}</b>
-              </div>
-              {!selected.activo && (
-                <p className="text-red-700">Equipo dado de baja</p>
-              )}
-              {page === 1 && (
-                <div className="text-amber-800 mt-2" role="status">
-                  {repeat && (
-                    <div>Esta placa ya se escaneó durante la sesión.</div>
-                  )}
-                  {located(selected) && !msg && (
-                    <div>
-                      Este equipo ya está ubicado.
-                      {!dirty && batch
-                        ? " El destino coincide. Puedes escanear el siguiente."
-                        : ""}
-                    </div>
-                  )}
-                </div>
-              )}
-              {page === 1 && (
-                <>
-                  <h2 className="mt-3">
-                    {selected.descripcion} · {selected.modelo}
-                  </h2>
-                  <div className="actions">
-                    <button
-                      className="active"
-                      disabled={busy}
-                      onClick={() => detail(selected)}
-                    >
-                      Consultar registro
-                    </button>
-                    <button
-                      disabled={busy}
-                      onClick={() => detail(selected, "Editar")}
-                    >
-                      Editar equipo
-                    </button>
-                    <button
-                      disabled={busy}
-                      onClick={() => detail(selected, "Etiqueta")}
-                    >
-                      Consultar etiqueta
-                    </button>
-                    <button
-                      disabled={busy}
-                      onClick={() => detail(selected, "Historial")}
-                    >
-                      Consultar historial
-                    </button>
-                    {selected.activo &&
-                      jornadas.some((j) => !j.fin && !j.pausada) && (
-                        <button
-                          disabled={busy}
-                          onClick={() => {
-                            if (!discard()) return;
-                            const active = jornadas.filter(
-                              (j) => !j.fin && !j.pausada,
-                            );
-                            const target = active.find(
-                              (j) => j.piso === selected.piso,
-                            );
-                            const chosen =
-                              target ?? (active.length === 1 ? active[0] : undefined);
-                            const targetPath = chosen
-                              ? `/inventario-fisico/${chosen.id}?codigo=${encodeURIComponent(selected.placa || selected.interno)}`
-                              : `/inventario-fisico?codigo=${encodeURIComponent(selected.placa || selected.interno)}`;
-                            goToPath(targetPath, true);
-                          }}
-                        >
-                          Verificar en jornada
-                        </button>
-                      )}
-                    {!batch && selected.activo && (
-                      <button
-                        onClick={() =>
-                          document
-                            .querySelector<HTMLSelectElement>("#move select")
-                            ?.focus()
-                        }
-                      >
-                        {selected.piso ? "Trasladar equipo" : "Asignar ubicación"}
-                      </button>
-                    )}
-                  </div>
-                </>
-              )}
-              <form
-                id="move"
-                hidden={edit}
-                className="mt-4"
-                onSubmit={(ev) => {
-                  ev.preventDefault();
-                  save(selected);
-                }}
-              >
-                {!batch && destination}
-                <button
-                  className="primary"
-                  disabled={
-                    edit ||
-                    !selected.activo ||
-                    busy ||
-                    !dirty ||
-                    !floor ||
-                    (!batch && !dep)
-                  }
-                >
-                  {batch ? "Confirmar ubicación" : "Guardar ubicación"}
-                </button>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => {
-                    if (page === 1) {
-                      setScanned(undefined);
-                      setUnknown("");
-                      setCode("");
-                      clear();
-                      requestAnimationFrame(() => input.current?.focus());
-                    } else {
-                      back();
-                    }
-                  }}
-                >
-                  {page === 1 ? "Siguiente equipo" : "Volver"}
-                </button>
-              </form>
-              {!deps.length && (
-                <button
-                  className="text-green-800 mt-3"
-                  onClick={() => navigate(3)}
-                >
-                  Sin dependencias registradas. Ir a Dependencias →
-                </button>
-              )}
-            </article>
-            <article>
-              <h2>Información del equipo</h2>
-              <p>
-                Ingreso:{" "}
-                {selected.ingreso
-                  ? new Date(selected.ingreso).toLocaleString("es-CO")
-                  : "Sin fecha registrada"}
-              </p>
-              {page === 2 && !edit && (
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    className="active"
-                    disabled={busy}
-                    onClick={() => detail(selected, "Editar")}
-                  >
-                    Editar información
-                  </button>
-                  <button
-                    disabled={busy}
-                    onClick={() => {
-                      if (
-                        discard() &&
-                        confirm(
-                          (selected.activo ? "¿Dar de baja " : "¿Restaurar ") +
-                            selected.interno +
-                            "?",
-                        )
-                      ) {
-                        changeEquipment(selected, { activo: !selected.activo });
-                      }
-                    }}
-                  >
-                    {selected.activo ? "Dar de baja" : "Restaurar"}
-                  </button>
-                </div>
-              )}
-              <dl className="grid sm:grid-cols-2 lg:grid-cols-3 gap-5 mt-5">
-                {(Object.keys(fields) as (keyof typeof fields)[]).map((k) => (
-                  <div key={k}>
-                    <dt>{fields[k]}</dt>
-                    <dd>
-                      {selected[k]
-                        ? k === "valor_ingreso"
-                          ? money(Number(selected[k]))
-                          : selected[k]
-                        : "—"}
-                    </dd>
-                  </div>
-                ))}
-              </dl>
-            </article>
-            {edit && (
-              <Editor
-                mode="editar"
-                onChange={() => setEditingChanged(true)}
-                initial={selected}
-                deps={deps}
-                busy={busy}
-                save={(data) => changeEquipment(selected, data)}
-                cancel={back}
-              />
-            )}
-            {page === 2 && <Labels single items={[selected]} />}
-            <section id="asset-history" className="space-y-5">
-              {page === 2 && (
-                <Eventos key={JSON.stringify(selected)} id={selected.id} />
-              )}
-              <Historial
-                key={[selected.id, selected.piso, selected.dependencia].join(
-                  "-",
-                )}
-                id={selected.id}
-              />
-            </section>
-          </>
+        {selected && (page === 1 || routeAssetId !== undefined) && (
+          <AssetSheet
+            equipo={selected}
+            deps={deps}
+            jornadas={jornadas}
+            busy={busy}
+            batch={page === 1 && batch}
+            repeat={page === 1 && repeat}
+            initialPanel={
+              page === 2 && edit
+                ? "editar"
+                : page === 2 && searchParams.get("accion") === "ubicacion"
+                  ? "ubicacion"
+                  : page === 2 && searchParams.get("accion") === "etiqueta"
+                    ? "etiqueta"
+                    : page === 2 && searchParams.get("accion") === "historial"
+                      ? "historial"
+                      : "none"
+            }
+            floor={floor}
+            dep={dep}
+            dirtyLocation={
+              floor !== String(selected.piso ?? "") ||
+              dep !== String(selected.dependencia ?? "")
+            }
+            onFloorChange={(v) => {
+              clear();
+              setFloor(v);
+            }}
+            onDepChange={(v) => {
+              clear();
+              setDep(v);
+            }}
+            onSaveLocation={save}
+            onEditSave={changeEquipment}
+            onToggleStatus={(eq) => changeEquipment(eq, { activo: !eq.activo })}
+            onEditingChange={setEditingChanged}
+            onJornadaUpdate={(j) =>
+              setJornadas((prev) => [j, ...prev.filter((x) => x.id !== j.id)])
+            }
+            onRefreshItems={async () =>
+              setItems(await api<Equipo[]>("/api/equipos/"))
+            }
+            onGoToDeps={() => navigate(3)}
+            onNextOrBack={() => {
+              if (page === 1) {
+                setScanned(undefined);
+                setUnknown("");
+                setCode("");
+                clear();
+                requestAnimationFrame(() => input.current?.focus());
+              } else {
+                back();
+              }
+            }}
+            nextLabel={page === 1 ? "Siguiente equipo" : "Volver"}
+            run={run}
+            onSuccessMessage={setMsg}
+            discard={discard}
+          />
         )}
         {ready && page === 2 && routeAssetId === undefined && (
           <div className="actions tools">
@@ -1484,14 +1337,83 @@ function AppShell() {
               </label>
               <button onClick={resetFilters}>Limpiar filtros</button>
             </div>
-            {!filtered.length ? (
-              <div className="text-center py-6">
+            {exactMatch ? (
+              <div className="mt-4">
+                <AssetSheet
+                  equipo={exactMatch}
+                  deps={deps}
+                  jornadas={jornadas}
+                  busy={busy}
+                  floor={floor}
+                  dep={dep}
+                  dirtyLocation={
+                    floor !== String(exactMatch.piso ?? "") ||
+                    dep !== String(exactMatch.dependencia ?? "")
+                  }
+                  onFloorChange={(v) => {
+                    clear();
+                    setFloor(v);
+                  }}
+                  onDepChange={(v) => {
+                    clear();
+                    setDep(v);
+                  }}
+                  onSaveLocation={save}
+                  onEditSave={changeEquipment}
+                  onToggleStatus={(eq) =>
+                    changeEquipment(eq, { activo: !eq.activo })
+                  }
+                  onEditingChange={setEditingChanged}
+                  onJornadaUpdate={(j) =>
+                    setJornadas((prev) => [
+                      j,
+                      ...prev.filter((x) => x.id !== j.id),
+                    ])
+                  }
+                  onRefreshItems={async () =>
+                    setItems(await api<Equipo[]>("/api/equipos/"))
+                  }
+                  onGoToDeps={() => navigate(3)}
+                  onNextOrBack={resetFilters}
+                  nextLabel="Ver todo el listado"
+                  run={run}
+                  onSuccessMessage={setMsg}
+                  discard={discard}
+                />
+              </div>
+            ) : !filtered.length ? (
+              <div className="text-center py-6 space-y-3">
                 <Boxes className="mx-auto text-green-700" />
-                <h2>Sin resultados</h2>
+                <h2>
+                  {trimmedQuery
+                    ? `No encontramos resultados para "${trimmedQuery}"`
+                    : "Sin resultados"}
+                </h2>
                 <p>
-                  Prueba con otro identificador o limpia los filtros para volver
-                  al inventario.
+                  {trimmedQuery && !trimmedQuery.includes(" ")
+                    ? "Este código no existe en el inventario. Puedes registrarlo como nuevo equipo o intentar otra búsqueda."
+                    : "Prueba con otro identificador o limpia los filtros para volver al inventario."}
                 </p>
+                <div className="actions justify-center">
+                  {trimmedQuery &&
+                    !trimmedQuery.includes(" ") &&
+                    !trimmedQuery.includes("/") &&
+                    !/^TEC-/i.test(trimmedQuery) && (
+                      <button
+                        className="primary"
+                        onClick={() =>
+                          goToPath(
+                            `/ingreso?placa=${encodeURIComponent(trimmedQuery)}`,
+                          )
+                        }
+                      >
+                        Registrar nuevo equipo
+                      </button>
+                    )}
+                  <button className="active" onClick={resetFilters}>
+                    Limpiar filtros
+                  </button>
+                </div>
               </div>
             ) : (
               <table className="w-full text-left">
